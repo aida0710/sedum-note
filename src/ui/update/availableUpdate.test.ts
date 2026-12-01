@@ -4,10 +4,12 @@ import { APP_VERSION } from "./appVersion";
 
 const platform = vi.hoisted(() => ({ inTauri: true }));
 const updater = vi.hoisted(() => ({ check: vi.fn() }));
+const app = vi.hoisted(() => ({ bundleType: "appimage" }));
 
 vi.mock("../platform/runtime", () => ({ isRunningInTauri: () => platform.inTauri }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: updater.check }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
+vi.mock("@tauri-apps/api/app", () => ({ BundleType: { Rpm: "rpm" }, getBundleType: async () => app.bundleType }));
 
 const RELEASE_PAGE = "https://github.com/aida0710/sedum-note/releases/tag/v99.0.0";
 const NEWER = "99.0.0";
@@ -32,6 +34,7 @@ const pluginFails = () => updater.check.mockRejectedValue(new Error("updater una
 describe("新しいバージョンがあるかを確かめる", () => {
   beforeEach(() => {
     platform.inTauri = true;
+    app.bundleType = "appimage";
     updater.check.mockReset();
   });
   afterEach(() => {
@@ -49,11 +52,22 @@ describe("新しいバージョンがあるかを確かめる", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("rpm で入れたアプリは、プラグインが見つけても、その場では入れ替えず、自分で入れ直す更新として返す", async () => {
+    app.bundleType = "rpm";
+    pluginFindsUpdate();
+    answerLatestRelease(null);
+
+    expect(await checkForUpdate()).toEqual({
+      kind: "available",
+      update: { version: NEWER, releasePageUrl: RELEASE_PAGE, installAndRelaunch: null, manualUpdate: "rpmPackage" },
+    });
+  });
+
   it("プラグインが使えなくても、GitHub の一覧に新しいリリースがあれば、リリースのページを開ける更新として返す", async () => {
     pluginFails();
     answerLatestRelease({ tag_name: `v${NEWER}`, html_url: RELEASE_PAGE });
 
-    expect(await checkForUpdate()).toEqual({ kind: "available", update: { version: NEWER, releasePageUrl: RELEASE_PAGE, installAndRelaunch: null } });
+    expect(await checkForUpdate()).toEqual({ kind: "available", update: { version: NEWER, releasePageUrl: RELEASE_PAGE, installAndRelaunch: null, manualUpdate: null } });
   });
 
   it("GitHub の一覧のいちばん新しいリリースが今のバージョンなら、最新と答える", async () => {

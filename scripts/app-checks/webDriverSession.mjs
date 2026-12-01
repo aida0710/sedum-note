@@ -1,5 +1,8 @@
 // W3C WebDriver の最小のクライアント。tauri-driver（Linux 版の確認）に話しかける。
 
+// W3C WebDriver で、要素を引数に渡すときのキー。
+const WEB_ELEMENT_KEY = "element-6066-11e4-a52e-4f735466cecf";
+
 export class WebDriverSession {
   constructor(baseUrl, sessionId) {
     this.baseUrl = baseUrl;
@@ -44,8 +47,19 @@ export class WebDriverSession {
     await this.command("POST", `/element/${elementId}/value`, { text });
   }
 
+  // 画面の下に固定した帯（最初の画面の「作成」の帯など）に隠れた要素は押せないので、先に画面の中央へ送る。
   async click(elementId) {
+    await this.command("POST", "/execute/sync", { script: "arguments[0].scrollIntoView({ block: 'center' })", args: [{ [WEB_ELEMENT_KEY]: elementId }] });
     await this.command("POST", `/element/${elementId}/click`, {});
+  }
+
+  // 確認用のコンテナのアプリは英語の画面で開く。道具は日本語の文言で操作するので、このデバイスの設定で日本語にして読み込み直す。
+  // 更新の確認（GitHub へつなぐ）も止める。読み込み直したあとの画面は、呼ぶ側が待つ。
+  async reloadInJapanese() {
+    await this.command("POST", "/execute/sync", {
+      script: `localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`,
+      args: [],
+    });
   }
 
   async screenshotPng() {

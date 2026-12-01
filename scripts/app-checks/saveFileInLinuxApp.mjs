@@ -13,6 +13,8 @@ import { PASSPHRASE } from "./checkDevices.mjs";
 import { WebDriverSession } from "./webDriverSession.mjs";
 
 const outputDirectory = process.argv[2];
+// 読み込み直した画面が出るまでの待ち。読み込み直す前の画面の欄を、新しい画面の欄と取り違えないように。
+const RELOAD_WAIT_MILLISECONDS = 3_000;
 const CONTAINER = "sedum-note-linux-drive";
 const inContainer = (command) => execFileSync("docker", ["exec", "-e", "DISPLAY=:99", CONTAINER, "sh", "-c", command]).toString();
 
@@ -21,11 +23,14 @@ const app = await WebDriverSession.start("http://127.0.0.1:14444", {
   "tauri:options": { application: "/usr/bin/sedum-note" },
 });
 try {
+  await app.waitForXPath("//input[@type='password']", 30_000);
+  await app.reloadInJapanese();
+  await new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MILLISECONDS));
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
   await app.click(await app.findByXPath("//button[normalize-space()='作成']"));
   await app.click(await app.waitForXPath("//button[normalize-space()='メモを作成']", 30_000));
-  await app.type(await app.waitForXPath("//input[@placeholder='タイトル']", 10_000), "資料つき");
+  await app.type(await app.waitForXPath("//textarea[@placeholder='タイトル']", 10_000), "資料つき");
 
   // 隠してあるファイルの入力欄は WebDriver から打てないので、見える状態にしてからパスを渡す。
   await app.command("POST", "/execute/sync", {

@@ -250,6 +250,16 @@ test("録音のボタンで録り始め、止めると音声が添付される�
   await expect(attachment.locator("audio")).toHaveAttribute("src", /^blob:/);
 });
 
+test("最初の画面で確認のパスフレーズの不一致を出したあと、打ち直して一致させると、送り直す前に誤りは消える", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("パスフレーズ", { exact: true }).fill("correct horse battery");
+  await page.getByLabel("パスフレーズ（確認）").fill("a different passphrase");
+  await page.getByRole("button", { name: "作成" }).click();
+  await expect(page.getByRole("alert")).toHaveText("パスフレーズが一致しません。");
+  await page.getByLabel("パスフレーズ（確認）").fill("correct horse battery");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("最初の画面で「新規設定」の入力の誤りを出したあと、「バックアップから復元」に切り替えると、誤りは消える", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("パスフレーズ", { exact: true }).fill("correct horse battery");

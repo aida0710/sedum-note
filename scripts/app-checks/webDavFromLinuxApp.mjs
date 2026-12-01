@@ -18,7 +18,7 @@ const app = await WebDriverSession.start("http://127.0.0.1:14444", {
 const runInPage = (script) => app.command("POST", "/execute/sync", { script, args: [] });
 try {
   await app.waitForXPath("//input[@id='setup-passphrase']", 30_000);
-  await runInPage(`localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`);
+  await app.reloadInJapanese();
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
   await app.click(await app.findByXPath("//label[contains(., 'ほかのデバイスと同期する')]/input"));
@@ -31,7 +31,7 @@ try {
   await app.type(await app.waitForXPath("//input[@id='new-sync-key']", 10_000), SYNC_KEY);
   await app.click(await app.findByXPath("//button[normalize-space()='作成']"));
   await app.click(await app.waitForXPath("//button[normalize-space()='メモを作成']", 60_000));
-  await app.type(await app.waitForXPath("//input[@placeholder='タイトル']", 10_000), "アプリから WebDAV へ");
+  await app.type(await app.waitForXPath("//textarea[@placeholder='タイトル']", 10_000), "アプリから WebDAV へ");
   await app.type(await app.find(".ProseMirror"), "Linux のアプリが書いた行");
 
   // 編集から少し待つと、自動で同期する。サーバーに、メモ（records/）が置かれるのを待つ。

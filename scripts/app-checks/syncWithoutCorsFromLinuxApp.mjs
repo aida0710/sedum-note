@@ -16,7 +16,7 @@ const app = await WebDriverSession.start("http://127.0.0.1:14444", { browserName
 const execute = (script) => app.command("POST", "/execute/sync", { script, args: [] });
 try {
   await app.waitForXPath("//input[@type='password']", 30_000);
-  await execute(`localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`);
+  await app.reloadInJapanese();
   await new Promise((resolve) => setTimeout(resolve, 3_000));
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
@@ -34,7 +34,7 @@ try {
   await app.click(await app.findByXPath("//button[normalize-space()='作成']"));
   await app.click(await app.waitForXPath("//button[normalize-space()='控えました']", 60_000));
   await app.click(await app.waitForXPath("//button[normalize-space()='メモを作成']", 60_000));
-  await app.type(await app.waitForXPath("//input[@placeholder='タイトル']", 10_000), "CORS なしで同期したメモ");
+  await app.type(await app.waitForXPath("//textarea[@placeholder='タイトル']", 10_000), "CORS なしで同期したメモ");
   await app.waitForXPath("//button[contains(@class,'sync-line')][contains(., '同期済み')]", 30_000);
   writeFileSync(`${outputDirectory}/linux-sync-without-cors.png`, await app.screenshotPng());
   const keys = await listStoredKeys();

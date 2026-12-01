@@ -82,6 +82,7 @@ function AvailableUpdateActions({ availableUpdate, repository }: { availableUpda
   return (
     <>
       <div className="notice">{translate("update.available", { version: availableUpdate.version })}</div>
+      {availableUpdate.manualUpdate === "rpmPackage" && <p className="hint">{translate("update.rpmPackageManualUpdate")}</p>}
       {errorMessage && <div className="form-error" role="alert">{errorMessage}</div>}
       <div className="form-actions">
         {install.busy && updateInPlace?.busyHint && <span className="hint">{updateInPlace.busyHint}</span>}

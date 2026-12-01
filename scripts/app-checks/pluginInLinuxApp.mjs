@@ -36,12 +36,12 @@ async function waitUntil(description, read, isSatisfied, timeoutMilliseconds = 3
 
 try {
   await app.waitForXPath("//input[@id='setup-passphrase']", 30_000);
-  await runInPage(`localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`);
+  await app.reloadInJapanese();
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
   await app.click(await app.findByXPath("//button[normalize-space()='作成']"));
   await app.click(await app.waitForXPath("//button[normalize-space()='メモを作成']", 30_000));
-  await app.type(await app.waitForXPath("//input[@placeholder='タイトル']", 10_000), "買い物");
+  await app.type(await app.waitForXPath("//textarea[@placeholder='タイトル']", 10_000), "買い物");
   await app.type(await app.find(".ProseMirror"), "牛乳と卵");
 
   // 1. 設定から、GitHub のプラグインを取り込む。

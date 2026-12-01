@@ -96,3 +96,26 @@ test("スマホでも、リンクの中にカーソルを置くとリンク先�
   expect(popoverBox.x).toBeGreaterThanOrEqual(0);
   expect(popoverBox.x + popoverBox.width).toBeLessThanOrEqual(PHONE_VIEWPORT.width);
 });
+
+// 面は本文のフォーカスを奪わないので、出したままキーボードのショートカットで別の画面へ移れる。
+for (const [destination, shortcut, landmark] of [
+  ["設定を開く", "Control+,", "タブ「設定」"],
+  ["タブを閉じる", "Control+Alt+w", "メモを閉じた画面"],
+  ["ロックする", "Control+l", "ロックの画面"],
+  ["メモを作成する", "Control+Alt+n", "新しいメモ"],
+] as const) {
+  test(`リンクの面を出したまま、ショートカットで${destination}と、${landmark}に移る`, async ({ page }) => {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    await startLocalVault(page);
+    await createNoteOnDesktop(page, "リンク");
+    await insertBodyHtml(page, BODY_WITH_LINK_HTML);
+    await page.locator(".ProseMirror a").click();
+    await expect(linkPopover(page)).toBeVisible();
+
+    await page.keyboard.press(shortcut);
+    await expect(linkPopover(page)).toHaveCount(0);
+    await expect(page.locator("#root > *")).not.toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+}
