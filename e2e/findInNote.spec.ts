@@ -121,3 +121,18 @@ test("正規表現が読めないときは、入力欄の下に知らせを出�
   await expect(page.locator(".find-bar").getByRole("alert")).toHaveText("正規表現が正しくありません。");
   expect((await findInput(page).boundingBox())!.width).toBe(widthBefore);
 });
+
+test("置換後の文字に検索の言葉が入っていても、「置換」を押すたびに次の当たりへ進む", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "置換");
+  await insertBodyHtml(page, "<p>a a a</p>");
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Control+r");
+  await findInput(page).fill("a");
+  await page.getByPlaceholder("置換後のテキスト", { exact: true }).fill("aa");
+  const replaceOne = page.locator(".find-bar").getByRole("button", { name: "置換", exact: true });
+  for (let count = 0; count < 3; count += 1) {
+    await replaceOne.click();
+  }
+  await expect(page.locator(".ProseMirror p")).toHaveText("aa aa aa");
+});
