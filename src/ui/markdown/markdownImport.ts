@@ -61,6 +61,9 @@ function isIgnoredPath(path: string): boolean {
 }
 
 // reportProgress には、取り込んだメモの数を 1 件ごとに渡す。
+// パスの区切りの間にあっても、フォルダの名前ではないもの（先頭の「/」の前の空、今の場所、1 つ上）。
+const NON_FOLDER_SEGMENTS = ["", ".", ".."];
+
 export async function importMarkdownNotes(repository: NoteRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteCount: number }> {
   const markdownSources = sources.filter((source) => MARKDOWN_FILE_PATTERN.test(source.path));
   if (markdownSources.length === 0) {
@@ -98,7 +101,8 @@ class MarkdownNoteImporter {
     const segments = source.path.split("/");
     const fileName = segments.pop() ?? source.path;
     const { frontMatter, markdown } = splitFrontMatter(this.#textDecoder.decode(source.bytes));
-    const notebookId = await this.#notebooks.ensure(segments);
+    // zip の中のパスが「/」で始まる・「..」を含むときに、名前が空や「..」のノートブックを作らない。
+    const notebookId = await this.#notebooks.ensure(segments.filter((segment) => !NON_FOLDER_SEGMENTS.includes(segment)));
     const note = await repository.createNote({
       title: frontMatter.title ?? fileName.replace(MARKDOWN_FILE_PATTERN, ""),
       notebookId,
@@ -106,10 +110,16 @@ class MarkdownNoteImporter {
     if (notebookId !== null) {
       await importProperties(repository, { noteId: note.id, notebookId, valuesByName: frontMatter.properties ?? {} });
     }
-    await writeMarkdownToBody(markdown, note.body, {
-      noteExists: (noteId) => repository.note(noteId) !== undefined,
-      attachFile: (relative) => this.#attachFile(source, relative),
-    });
+    try {
+      await writeMarkdownToBody(markdown, note.body, {
+        noteExists: (noteId) => repository.note(noteId) !== undefined,
+        attachFile: (relative) => this.#attachFile(source, relative),
+      });
+    } catch (error) {
+      // 本文を書けなかったメモ（大きすぎるファイルなど）を、題だけの空のメモとして残さない。
+      await repository.removeNotePermanently(note.id);
+      throw error;
+    }
   }
 
   async #attachFile(source: ImportSourceFile, relative: string): Promise<ImportedAttachment | null> {

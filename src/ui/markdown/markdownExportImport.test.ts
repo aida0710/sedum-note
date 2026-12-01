@@ -111,6 +111,16 @@ describe("Markdown の書き出しと取り込み", () => {
   });
 });
 
+describe("Markdown の取り込みのパス", () => {
+  it("「/」で始まるパスや「..」を含むパスから、名前が空や「..」のノートブックを作らない", async () => {
+    const repository = await newRepository();
+    const markdown = new TextEncoder().encode("本文");
+    await importMarkdownNotes(repository, [{ path: "/abs/first.md", bytes: markdown }, { path: "../../evil/second.md", bytes: markdown }, { path: "./third.md", bytes: markdown }]);
+    expect(repository.notebooks().map((notebook) => notebook.content.name).sort()).toEqual(["abs", "evil"]);
+    expect(repository.notes().map((note) => note.content.title).sort()).toEqual(["first", "second", "third"]);
+  });
+});
+
 describe("テキストの書き出しの脚注", () => {
   // 「本文」のあとに脚注の印（文は「補足 <1>」）を置いた段落。
   async function repositoryWithFootnote(): Promise<NoteRepository> {
