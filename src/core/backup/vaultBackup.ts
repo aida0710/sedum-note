@@ -1,12 +1,15 @@
 // このデバイスのメモ・ノートブック・添付を 1 つのバックアップに書き出す・バックアップから戻す。
 
 import { newRandomId } from "../crypto/randomId";
+import { open, SealedBoxError } from "../crypto/sealedBox";
 import type { LocalStore } from "../local/localStore";
 import type { NoteRepository } from "../notes/noteRepository";
+import { InvalidRecordError, openRecordPayload } from "../notes/recordCodec";
 import type { ReportProgress } from "../progress/taskProgress";
 import { DATA_FORMAT_VERSION, ensureDataFormatSupported } from "../format/dataFormat";
+import { blobBinding } from "../sync/remoteLayout";
 import { unlockVault, type VaultDocument } from "../vault/vaultDocument";
-import { type BackupEntry, decodeBackup, encodeBackup } from "./backupFile";
+import { type BackupEntry, decodeBackup, encodeBackup, InvalidBackupError } from "./backupFile";
 
 export type BackupExport = {
   // ファイルに書く順の部品。
@@ -68,9 +71,10 @@ type BackupRestoreInput = {
 
 export async function restoreBackup({ localStore, file, passphrase, reportProgress }: BackupRestoreInput): Promise<void> {
   const contents = decodeBackup(file);
-  await unlockVault(contents.vault, passphrase);
+  const masterKey = await unlockVault(contents.vault, passphrase);
   // 手元に書く前に確かめる（新しいアプリのバックアップを書いてから断ると、開けない vault が残る）。
   ensureDataFormatSupported(contents.vault.bodySchema, DATA_FORMAT_VERSION);
+  await ensureEveryEntryOpens(masterKey, contents.entries);
   await localStore.clearEverything();
   await localStore.writeSetting("vault", contents.vault);
   // 項目の書き込みはデバイスの ID ごとに持つので、このデバイスの ID をここで決めて保存する。
@@ -84,4 +88,23 @@ export async function restoreBackup({ localStore, file, passphrase, reportProgre
     }
   }
   reportProgress?.({ done: contents.entries.length, total: contents.entries.length });
+}
+
+// 壊れたバックアップ（保存先の不良や転送の途中で中身が変わったもの）を、手元に書く前に断る。
+// 確かめずに書くと、開けない記録はロックを解除したときに読み飛ばされ、メモが減ったことに気づけない。
+async function ensureEveryEntryOpens(masterKey: CryptoKey, entries: BackupEntry[]): Promise<void> {
+  for (const entry of entries) {
+    try {
+      if (entry.kind === "record") {
+        await openRecordPayload(masterKey, entry.id, entry.sealed);
+      } else {
+        await open(masterKey, entry.sealed, blobBinding(entry.id));
+      }
+    } catch (error) {
+      if (error instanceof SealedBoxError || error instanceof InvalidRecordError) {
+        throw new InvalidBackupError(`the backup contents are damaged (${entry.kind} ${entry.id})`);
+      }
+      throw error;
+    }
+  }
 }

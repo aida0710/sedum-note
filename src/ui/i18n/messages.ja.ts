@@ -121,7 +121,7 @@ export const japaneseMessages = {
   "error.vaultNotFound": "この同期先に、このデバイスのメモが見つかりません。「設定」で同期先を確認してください。",
   "error.appUpdateRequired": "このメモは、新しいバージョンのアプリで作成されています。このアプリを更新してください（古いバージョンで開くと、新しい書式が本文から消えます）。",
   "error.importTooLarge": "インポートするzipファイルが大きすぎます（展開後のサイズで{limit}まで）。",
-  "error.invalidBackup": "このファイルはバックアップとして読めません（別のファイルか、途中で切れています）。",
+  "error.invalidBackup": "このファイルはバックアップとして読めません（別のファイルか、途中で切れているか、壊れています）。",
   "error.vaultReplaced": "同期先のメモが削除されたか、別のメモに置き換わっています。同期を停止しました。「設定」で同期先を確認してください。",
   "error.storage.unreachable": "ストレージに接続できません。エンドポイントが正しいか、ネットワークに接続しているかを確認してください。",
   "error.storage.unreachableFromBrowser": "ストレージに接続できません。エンドポイントが正しいか、バケットにCORSを設定してあるかを確認してください（設定内容は「バケットのCORS設定」にあります）。",

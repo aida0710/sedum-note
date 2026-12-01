@@ -123,7 +123,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "error.vaultNotFound": "These notes were not found in this sync location. Check the sync location in Settings.",
   "error.appUpdateRequired": "These notes were written by a newer version of the app. Update this app (opening them with this version would remove the newer formatting).",
   "error.importTooLarge": "The zip file to import is too large (up to {limit} when unpacked).",
-  "error.invalidBackup": "This file cannot be read as a backup (it is another kind of file, or it is cut short).",
+  "error.invalidBackup": "This file cannot be read as a backup (it is another kind of file, it is cut short, or it is damaged).",
   "error.vaultReplaced": "The notes in the sync location were deleted or replaced by other notes. Sync has stopped. Check the sync location in Settings.",
   "error.storage.unreachable": "Cannot reach the storage. Check that the endpoint is correct and that you are online.",
   "error.storage.unreachableFromBrowser": "Cannot reach the storage. Check that the endpoint is correct and that CORS is set up on the bucket (the settings are under “Bucket CORS settings”).",
