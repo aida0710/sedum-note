@@ -6,6 +6,12 @@ mod printing;
 mod resident;
 #[cfg(all(desktop, feature = "update-rehearsal"))]
 mod update_rehearsal;
+#[cfg(desktop)]
+mod window_fit;
+
+// 最初のウィンドウの名前（tauri.conf.json で名前を付けていないウィンドウの、Tauri の既定）。
+#[cfg(desktop)]
+const MAIN_WINDOW_LABEL: &str = "main";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -45,6 +51,9 @@ pub fn run() {
       {
         app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
         app.handle().plugin(tauri_plugin_process::init())?;
+        if let Some(main_window) = tauri::Manager::get_webview_window(app, MAIN_WINDOW_LABEL) {
+          window_fit::fit_into_work_area(&main_window);
+        }
       }
       #[cfg(all(desktop, feature = "update-rehearsal"))]
       update_rehearsal::run(app.handle().clone());

@@ -41,7 +41,8 @@ export function CustomThemeEditor({ initialTheme, onSave, onCancel }: CustomThem
           {translate("theme.contrastProblem", {
             foreground: colorLabel(problem.foreground),
             background: colorLabel(problem.background),
-            ratio: problem.ratio.toFixed(1),
+            // 切り捨てて出す。四捨五入すると、足りていない 4.48 が「4.5、4.5 以上にしてください」と出る。
+            ratio: (Math.floor(problem.ratio * 10) / 10).toFixed(1),
             minimum: problem.minimum,
           })}
         </div>

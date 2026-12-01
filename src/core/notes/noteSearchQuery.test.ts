@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesNoteSearch, parseNoteSearchQuery, type SearchableNote } from "./noteSearchQuery";
+import { matchesNoteSearch, noteTitleFromSearchText, parseNoteSearchQuery, type SearchableNote } from "./noteSearchQuery";
 
 const notebookNames = new Map([["work", ["仕事"]], ["trip", ["旅行 計画"]], ["minutes", ["議事録", "仕事"]]]);
 const namesOf = (notebookId: string) => notebookNames.get(notebookId) ?? [];
@@ -35,3 +35,15 @@ describe("メモ全体の検索の言葉", () => {
     expect(matchesNoteSearch(note, parseNoteSearchQuery("xyz"), notebookNamesOf)).toBe(false);
   });
 });
+
+describe("検索した言葉から作るメモの題", () => {
+  it("絞り込み（#タグ・notebook:）を除き、言葉を打ったままの形で並べる", () => {
+    expect(noteTitleFromSearchText("notebook:仕事 #会議 新しい Project")).toBe("新しい Project");
+    expect(noteTitleFromSearchText('"来週の 買い物"')).toBe("来週の 買い物");
+  });
+
+  it("絞り込みだけの検索からは、題を作らない", () => {
+    expect(noteTitleFromSearchText("notebook:仕事 ＃会議")).toBe("");
+  });
+});
+

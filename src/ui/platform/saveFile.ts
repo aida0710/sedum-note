@@ -6,7 +6,7 @@
 
 import { save as chooseSavePath } from "@tauri-apps/plugin-dialog";
 import { writeFile } from "@tauri-apps/plugin-fs";
-import { isRunningInTauri } from "./runtime";
+import { isAndroidApp, isRunningInTauri } from "./runtime";
 
 // バックアップのファイルの拡張子。初回の画面のファイルの選択でも使う。
 export const BACKUP_FILE_EXTENSION = "sedumbackup";
@@ -24,7 +24,7 @@ export async function saveFile(file: FileToSave): Promise<boolean> {
     downloadInBrowser(file);
     return true;
   }
-  const path = await chooseSavePath({ defaultPath: file.suggestedName });
+  const path = await chooseSavePath({ defaultPath: file.suggestedName, filters: saveDialogFilters(file.suggestedName) });
   if (path === null) {
     return false;
   }
@@ -35,6 +35,14 @@ export async function saveFile(file: FileToSave): Promise<boolean> {
     },
   }));
   return true;
+}
+
+// 保存のダイアログの「ファイルの種類」。入れてある名前の拡張子を 1 つだけ出す。出さないと、Windows では種類が
+// 「All Files」だけになり、名前を拡張子なしに打ち替えると、拡張子の無いファイルができる。
+// Android の保存の画面は、種類を MIME で決めるので、知らない拡張子（バックアップなど）を渡さない。
+export function saveDialogFilters(fileName: string, isAndroid: boolean = isAndroidApp()): Array<{ name: string; extensions: string[] }> | undefined {
+  const extension = /\.([A-Za-z0-9]+)$/.exec(fileName)?.[1];
+  return extension === undefined || isAndroid ? undefined : [{ name: extension, extensions: [extension] }];
 }
 
 function downloadInBrowser(file: FileToSave): void {

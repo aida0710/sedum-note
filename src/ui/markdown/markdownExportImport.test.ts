@@ -2,7 +2,8 @@ import "fake-indexeddb/auto";
 import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { appendAttachmentImage, appendParagraph } from "../../core/notes/bodyFixtures";
-import { bodyPlainText } from "../../core/notes/bodyText";
+import * as Y from "yjs";
+import { bodyPlainText, FOOTNOTE_NODE } from "../../core/notes/bodyText";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { exportNotesAsFiles } from "./noteFileExport";
@@ -109,3 +110,33 @@ describe("Markdown の書き出しと取り込み", () => {
     expect(progress).toEqual(["0/3", "1/3", "2/3", "3/3"]);
   });
 });
+
+describe("Markdown の取り込みのパス", () => {
+  it("「/」で始まるパスや「..」を含むパスから、名前が空や「..」のノートブックを作らない", async () => {
+    const repository = await newRepository();
+    const markdown = new TextEncoder().encode("本文");
+    await importMarkdownNotes(repository, [{ path: "/abs/first.md", bytes: markdown }, { path: "../../evil/second.md", bytes: markdown }, { path: "./third.md", bytes: markdown }]);
+    expect(repository.notebooks().map((notebook) => notebook.content.name).sort()).toEqual(["abs", "evil"]);
+    expect(repository.notes().map((note) => note.content.title).sort()).toEqual(["first", "second", "third"]);
+  });
+});
+
+describe("テキストの書き出しの脚注", () => {
+  // 「本文」のあとに脚注の印（文は「補足 <1>」）を置いた段落。
+  async function repositoryWithFootnote(): Promise<NoteRepository> {
+    const repository = await newRepository();
+    const note = await repository.createNote({ title: "脚注つき" });
+    const footnote = new Y.XmlElement(FOOTNOTE_NODE);
+    footnote.setAttribute("text", "補足 <1>");
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [new Y.XmlText("本文"), footnote]);
+    note.body.insert(0, [paragraph]);
+    return repository;
+  }
+  it("テキストでは、脚注の文を本文の後ろに出す", async () => {
+    const repository = await repositoryWithFootnote();
+    const exported = await exportNotesAsFiles({ repository, notes: repository.notes(), format: "text", language: "ja", untitledName: "無題のメモ", archiveName: "export" });
+    expect(strFromU8(exported.bytes)).toBe("脚注つき\n\n本文\n\n* 補足 <1>\n");
+  });
+});
+

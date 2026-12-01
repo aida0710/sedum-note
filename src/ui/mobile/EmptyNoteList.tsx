@@ -3,6 +3,7 @@
 
 import { Plus } from "lucide-react";
 import type { NoteView } from "../../core/notes/noteQueries";
+import { noteTitleFromSearchText } from "../../core/notes/noteSearchQuery";
 import { translate } from "../i18n/translate";
 import { ICON_SIZE } from "../shared/iconSizes";
 
@@ -16,12 +17,15 @@ type EmptyNoteListProps = {
 
 export function EmptyNoteList({ view, searchText, onCreateNote }: EmptyNoteListProps) {
   if (searchText !== "") {
+    const newNoteTitle = noteTitleFromSearchText(searchText);
     return (
       <div className="empty-state">
         <p>{translate("mobile.noSearchResults", { query: searchText })}</p>
-        <button type="button" className="secondary-button" onClick={() => onCreateNote(searchText)}>
-          {translate("palette.createNote", { title: searchText })}
-        </button>
+        {newNoteTitle !== "" && (
+          <button type="button" className="secondary-button" onClick={() => onCreateNote(newNoteTitle)}>
+            {translate("palette.createNote", { title: newNoteTitle })}
+          </button>
+        )}
       </div>
     );
   }
