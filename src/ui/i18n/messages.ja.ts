@@ -1054,6 +1054,7 @@ export const japaneseMessages = {
   "update.installAndRelaunch": "更新して再起動",
   "update.installing": "更新をダウンロードしています…",
   "update.reloadToUpdate": "読み込み直して更新",
+  "update.rpmPackageManualUpdate": "rpmでインストールしたアプリは、ここからは更新できません。リリースのページから新しいバージョンのrpmをダウンロードし、ターミナルで「sudo dnf install ./<ダウンロードしたファイル>」を実行してください。",
 
   "wipe.title": "このデバイスのデータを削除",
   "wipe.working": "データを削除しています",

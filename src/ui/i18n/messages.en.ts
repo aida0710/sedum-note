@@ -1055,6 +1055,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "update.installAndRelaunch": "Update and restart",
   "update.installing": "Downloading the update…",
   "update.reloadToUpdate": "Reload to update",
+  "update.rpmPackageManualUpdate": "An app installed from the rpm package cannot update itself here. Download the new rpm from the release page, then run “sudo dnf install ./<downloaded file>” in a terminal.",
 
   "wipe.title": "Erase this device’s data",
   "wipe.working": "Erasing the data",
