@@ -5,8 +5,10 @@
 
 import { type Editor, Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { AttrStep } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { FOLDED_ATTRIBUTE } from "../../core/notes/bodyContentChange";
 import { translate } from "../i18n/translate";
 import { editorShortcutPlugin } from "./editorShortcutPlugin";
@@ -143,6 +145,32 @@ export function collapsedPositionsHiding(doc: ProseMirrorNode, hiddenPosition: n
   return [...positions, ...headingsAbove.filter((heading) => heading.collapsed).map((heading) => heading.position)];
 }
 
+function isHiddenByFold(doc: ProseMirrorNode, position: number): boolean {
+  return collapsedPositionsHiding(doc, position).length > 0;
+}
+
+// このデバイスでの編集で、見えていたカーソルが、たたんだ所の中に入ってしまったら、隠しているものを開く。
+// 見出しを段落に戻す・見出しの段を下げる・たたんだ見出しを空にして Enter を押す、などで起きる（開かないと、
+// カーソルのあるブロックごと見えなくなり、打った文字が隠れた所や次の見える所へ入る）。
+// たたむ操作そのもの（カーソルを中に残したまま見出しをたたむ）と、ほかのデバイスから届いた変更では開かない。
+function unfoldAroundCursorHiddenByEdit(transactions: readonly Transaction[], oldState: EditorState, newState: EditorState): Transaction | null {
+  const isLocalEdit = transactions.some((transaction) => transaction.docChanged) && !transactions.some((transaction) => transaction.getMeta(ySyncPluginKey));
+  const foldsSomething = transactions.some((transaction) => transaction.steps.some((step) => step instanceof AttrStep && step.attr === FOLDED_ATTRIBUTE && step.value === true));
+  if (!isLocalEdit || foldsSomething || !newState.selection.empty) {
+    return null;
+  }
+  const cursor = newState.selection.from;
+  // カーソルが元の場所に居るままのときだけ見る。本文を入れ替えて（開いた直後や履歴からの復元で）カーソルが別の所へ
+  // 置かれただけなら、たたんだ所は開かない。
+  const cursorBeforeEdit = transactions.reduce((position, transaction) => transaction.mapping.map(position, 1), oldState.selection.from);
+  if (cursorBeforeEdit !== cursor || isHiddenByFold(oldState.doc, oldState.selection.from) || !isHiddenByFold(newState.doc, cursor)) {
+    return null;
+  }
+  const transaction = newState.tr;
+  collapsedPositionsHiding(newState.doc, cursor).forEach((position) => transaction.setNodeAttribute(position, FOLDED_ATTRIBUTE, false));
+  return transaction;
+}
+
 // 本文の折りたためるもの（子の項目を持つ箇条書きの項目と、中身のある、本文の直下の見出し）を、全部たたむか全部開く。
 // たたんでカーソルが隠れた所に残ったら、見えている所へ移す（隠れた所に打った文字が入らないように）。
 export function setAllFolded(editor: Editor, collapsed: boolean): boolean {
@@ -205,6 +233,7 @@ export const Folding = Extension.create({
         props: {
           decorations: (state) => decorationsOf(state),
         },
+        appendTransaction: (transactions, oldState, newState) => unfoldAroundCursorHiddenByEdit(transactions, oldState, newState),
       }),
     ];
   },
