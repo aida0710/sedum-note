@@ -6,24 +6,11 @@ import { SerialQueue } from "../../core/local/serialQueue";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { readWorkspaceLayout, type WorkspaceLayout, writeWorkspaceLayout } from "../../core/vault/workspaceLayout";
 import type { UnlockedVault } from "../../core/vault/vaultSession";
-import { GRAPH_TAB, notebookIdOfDatabaseTab, REMINDERS_TAB, SETTINGS_TAB, type WorkspaceNavigation } from "./useWorkspaceNavigation";
+import { notebookExistsIn, tabContentExistsIn } from "./tabContentExists";
+import type { WorkspaceNavigation } from "./useWorkspaceNavigation";
 
-const TABS_WITHOUT_RECORD: readonly string[] = [SETTINGS_TAB, GRAPH_TAB, REMINDERS_TAB];
 // 左の列のノートブックの行のキーの頭（useWorkspaceNavigation.ts の viewKey）。
 const NOTEBOOK_ROW_KEY_PREFIX = "notebook:";
-
-// タブの中身（メモか、データベース表示のノートブック）が今もあるか。完全に削除したものは、残した並びから捨てる。
-function tabExistsIn(repository: NoteRepository, tabId: string): boolean {
-  if (TABS_WITHOUT_RECORD.includes(tabId)) {
-    return true;
-  }
-  const databaseNotebookId = notebookIdOfDatabaseTab(tabId);
-  return databaseNotebookId === null ? repository.note(tabId) !== undefined : notebookExistsIn(repository, databaseNotebookId);
-}
-
-function notebookExistsIn(repository: NoteRepository, notebookId: string): boolean {
-  return repository.notebooks().some((notebook) => notebook.id === notebookId);
-}
 
 // 消えたノートブックの行の開け閉めは捨てる（残すと、ノートブックを作って消すたびに増え続ける）。
 function withoutRemovedNotebookRows(repository: NoteRepository, layout: WorkspaceLayout): WorkspaceLayout {
@@ -54,7 +41,7 @@ export function useRememberedWorkspaceLayout({ vault, navigation, enabled }: Rem
         return;
       }
       if (layout) {
-        restoreLayout(withoutRemovedNotebookRows(vault.repository, layout), (tabId) => tabExistsIn(vault.repository, tabId));
+        restoreLayout(withoutRemovedNotebookRows(vault.repository, layout), (tabId) => tabContentExistsIn(vault.repository, tabId));
       }
       setRestored(true);
     });
