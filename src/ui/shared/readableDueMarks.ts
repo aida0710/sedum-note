@@ -6,5 +6,5 @@ import { replaceDueMarks } from "../../core/notes/dueTimes";
 import { formatDueTime } from "./formatTime";
 
 export function withReadableDueMarks(text: string): string {
-  return replaceDueMarks(text, formatDueTime);
+  return replaceDueMarks(text, (dueAt) => formatDueTime(dueAt));
 }

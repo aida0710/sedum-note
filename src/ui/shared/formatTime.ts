@@ -7,13 +7,19 @@ import { languageInUse } from "../i18n/languageInUse";
 // スマホの一覧はメモの行ごとに日付を書くので、作り直すと、メモが 2,000 件あると一覧を出すたびに 0.4 秒ほどかかる。
 const SHORT_DATE_FORMAT: Intl.DateTimeFormatOptions = { month: "long", day: "numeric" };
 const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" };
-const formattersByLanguage = new Map<string, { shortDate: Intl.DateTimeFormat; dateTime: Intl.DateTimeFormat }>();
+const DATE_TIME_WITH_YEAR_FORMAT: Intl.DateTimeFormatOptions = { ...DATE_TIME_FORMAT, year: "numeric" };
+type ScreenFormatters = { shortDate: Intl.DateTimeFormat; dateTime: Intl.DateTimeFormat; dateTimeWithYear: Intl.DateTimeFormat };
+const formattersByLanguage = new Map<string, ScreenFormatters>();
 
-function formattersInUse(): { shortDate: Intl.DateTimeFormat; dateTime: Intl.DateTimeFormat } {
+function formattersInUse(): ScreenFormatters {
   const language = languageInUse();
   let formatters = formattersByLanguage.get(language);
   if (!formatters) {
-    formatters = { shortDate: new Intl.DateTimeFormat(language, SHORT_DATE_FORMAT), dateTime: new Intl.DateTimeFormat(language, DATE_TIME_FORMAT) };
+    formatters = {
+      shortDate: new Intl.DateTimeFormat(language, SHORT_DATE_FORMAT),
+      dateTime: new Intl.DateTimeFormat(language, DATE_TIME_FORMAT),
+      dateTimeWithYear: new Intl.DateTimeFormat(language, DATE_TIME_WITH_YEAR_FORMAT),
+    };
     formattersByLanguage.set(language, formatters);
   }
   return formatters;
@@ -27,10 +33,14 @@ export function formatDateTime(iso: string): string {
   return formattersInUse().dateTime.format(new Date(iso));
 }
 
-// 期限（core/notes/dueTimes.ts の形）を、画面に出す日時にする。
-export function formatDueTime(dueAt: string): string {
+// 期限（core/notes/dueTimes.ts の形）を、画面に出す日時にする。今年でない期限には年を付ける（来年の 12 月 1 日と今年の 12 月 1 日を見分ける）。
+export function formatDueTime(dueAt: string, now: Date = new Date()): string {
   const date = dueTimeAsDate(dueAt);
-  return date ? formatDateTime(date.toISOString()) : dueAt;
+  if (!date) {
+    return dueAt;
+  }
+  const { dateTime, dateTimeWithYear } = formattersInUse();
+  return (date.getFullYear() === now.getFullYear() ? dateTime : dateTimeWithYear).format(date);
 }
 
 // ── 本文や題に文字で書き込む日時（日付の挿入、テンプレートの変数） ─────────────
