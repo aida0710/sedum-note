@@ -52,7 +52,7 @@ function expect(condition, description) {
 try {
   // コンテナの言語は英語なので、道具が使う日本語の文言にそろえる。
   await app.waitForXPath("//input[@type='password']", 30_000);
-  await execute(`localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`);
+  await app.reloadInJapanese();
   await pause(3_000);
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);

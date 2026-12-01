@@ -23,7 +23,7 @@ const updateSectionText = () => runInPage("return document.querySelector('.setti
 
 try {
   await app.waitForXPath("//input[@id='setup-passphrase']", 30_000);
-  await runInPage(`localStorage.setItem("sedum-note:devicePreferences", JSON.stringify({ language: "ja", checkForUpdates: false })); location.reload();`);
+  await app.reloadInJapanese();
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
   await app.click(await app.findByXPath("//button[normalize-space()='作成']"));

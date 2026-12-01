@@ -11,14 +11,19 @@ import { expectNoteFromApp, newCheckRemoteConfig, PASSPHRASE, REMOTE_FIELDS, sta
 import { WebDriverSession } from "./webDriverSession.mjs";
 
 const outputDirectory = process.argv[2];
+// 読み込み直した画面が出るまでの待ち。読み込み直す前の画面の欄を、新しい画面の欄と取り違えないように。
+const RELOAD_WAIT_MILLISECONDS = 3_000;
 const remote = await newCheckRemoteConfig();
 const laptop = await startBrowserDevice(remote);
 
 const app = await WebDriverSession.start("http://127.0.0.1:14444", {
   browserName: "wry",
-  "tauri:options": { application: "/usr/bin/sedum-note" },
+  "tauri:options": { application: process.env.APP_PATH ?? "/usr/bin/sedum-note" },
 });
 try {
+  await app.waitForXPath("//input[@type='password']", 30_000);
+  await app.reloadInJapanese();
+  await new Promise((resolve) => setTimeout(resolve, RELOAD_WAIT_MILLISECONDS));
   await app.type(await app.waitForXPath("//input[@id='setup-passphrase']", 30_000), PASSPHRASE);
   await app.type(await app.find("#setup-passphrase-confirm"), PASSPHRASE);
   await app.click(await app.findByXPath("//label[contains(., 'ほかのデバイスと同期する')]/input"));
@@ -34,7 +39,7 @@ try {
   writeFileSync(`${outputDirectory}/linux-app-list.png`, await app.screenshotPng());
 
   await app.click(await app.findByXPath("//button[normalize-space()='メモを作成']"));
-  await app.type(await app.waitForXPath("//input[@placeholder='タイトル']", 10_000), "アプリで書いたメモ");
+  await app.type(await app.waitForXPath("//textarea[@placeholder='タイトル']", 10_000), "アプリで書いたメモ");
   await app.type(await app.find(".ProseMirror"), "Linuxのアプリから同期");
   await new Promise((resolve) => setTimeout(resolve, 4_000));
   writeFileSync(`${outputDirectory}/linux-app-editor.png`, await app.screenshotPng());
