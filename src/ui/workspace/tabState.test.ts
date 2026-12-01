@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  closeTabsIn, keepPreviewTabIn, moveTabIn, NO_TABS, openKeptTabIn, openPreviewTabIn, openTabIn, otherTabsThan, reopenClosedTabIn, restoreTabsIn, tabsRightOf,
+  closeTabsIn, discardMissingTabsIn, keepPreviewTabIn, moveTabIn, NO_TABS, openKeptTabIn, openPreviewTabIn, openTabIn, otherTabsThan, reopenClosedTabIn, restoreTabsIn, tabsRightOf,
   togglePinnedTabIn, type TabsState,
 } from "./tabState";
 
@@ -108,3 +108,22 @@ describe("仮のタブ", () => {
     expect(restoreTabsIn(openPreviewTabIn(NO_TABS, "y"), remembered, () => true)).toMatchObject({ openTabs: ["a", "x", "y"], previewTab: "y" });
   });
 });
+
+describe("中身の消えたタブ", () => {
+  it("中身の消えたタブは閉じ、選んでいたタブなら右のタブを選ぶ。開き直す控えにも残さない", () => {
+    const tabs = openTabIn(tabsOf("a", "b", "c"), "b");
+    const discarded = discardMissingTabsIn(tabs, (tabId) => tabId !== "b");
+    expect(discarded).toMatchObject({ openTabs: ["a", "c"], activeTab: "c", closedTabs: [] });
+  });
+
+  it("先に閉じてあったタブの中身が消えたら、開き直す控えから外す", () => {
+    const tabs = closeTabsIn(tabsOf("a", "b"), ["a"]);
+    expect(reopenClosedTabIn(discardMissingTabsIn(tabs, (tabId) => tabId !== "a")).openTabs).toEqual(["b"]);
+  });
+
+  it("消えたものが無ければ、同じ状態を返す", () => {
+    const tabs = tabsOf("a", "b");
+    expect(discardMissingTabsIn(tabs, () => true)).toBe(tabs);
+  });
+});
+

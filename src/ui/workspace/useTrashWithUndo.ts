@@ -34,7 +34,10 @@ export function useTrashWithUndo(repository: NoteRepository): (noteIds: string[]
 async function restoreAll(repository: NoteRepository, noteIds: string[]): Promise<void> {
   await repository.holdChangeNotifications(async () => {
     for (const noteId of noteIds) {
-      await repository.restoreNoteFromTrash(noteId);
+      // 知らせが出ている間に完全に削除したメモは、もう戻せない。
+      if (repository.note(noteId) !== undefined) {
+        await repository.restoreNoteFromTrash(noteId);
+      }
     }
   });
 }

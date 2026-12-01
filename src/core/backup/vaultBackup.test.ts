@@ -99,6 +99,24 @@ describe("バックアップ", () => {
     await expect(restoreBackup({ localStore: target.localStore, file: file.slice(0, file.length - 100), passphrase: PASSPHRASE })).rejects.toBeInstanceOf(InvalidBackupError);
   });
 
+  it("中身のどこか 1 バイトが変わったバックアップは、記録・添付・ヘッダーのどこでも断り、デバイスは空のまま", async () => {
+    const { backup } = await deviceWithNoteAndFile();
+    const file = joinParts(backup.parts);
+    const [prefix, header, firstRecord] = backup.parts as [Uint8Array, Uint8Array, Uint8Array];
+    const headerEnd = prefix.length + header.length;
+    const firstRecordEnd = headerEnd + firstRecord.length;
+    // ヘッダーの中の vault の文書、最初の記録、最後の添付。
+    const vaultFieldOffset = new TextDecoder("latin1").decode(file).indexOf("vaultId");
+    const damagedOffsets = [vaultFieldOffset, headerEnd + 5, firstRecordEnd - 1, file.length - 1];
+    for (const offset of damagedOffsets) {
+      const damaged = file.slice();
+      damaged[offset] = damaged[offset]! ^ 0x01;
+      const target = environment();
+      await expect(restoreBackup({ localStore: target.localStore, file: damaged, passphrase: PASSPHRASE }), `offset ${offset}`).rejects.toBeInstanceOf(InvalidBackupError);
+      expect(await readVaultState(target.localStore)).toBe("absent");
+    }
+  });
+
   it("戻したあとで同期先を足すと、戻したメモと添付がほかのデバイスに届く", async () => {
     const { backup, note, attachment, fileBytes } = await deviceWithNoteAndFile();
     const store = new MemoryObjectStore();

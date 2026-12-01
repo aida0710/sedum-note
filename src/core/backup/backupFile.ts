@@ -6,7 +6,7 @@
 // パスフレーズで包んだマスターキー（vault.json と同じ文書）と、中身の並びと長さを持つ。
 // 暗号文のまま書き出すので、バックアップも作ったときのパスフレーズが無いと読めない。
 
-import { parseVaultDocument, serializeVaultDocument, type VaultDocument } from "../vault/vaultDocument";
+import { InvalidVaultDocumentError, parseVaultDocument, serializeVaultDocument, type VaultDocument } from "../vault/vaultDocument";
 
 const MAGIC = "SEDUMBK1";
 const HEADER_LENGTH_BYTES = 4;
@@ -80,5 +80,18 @@ export function decodeBackup(file: Uint8Array): BackupContents {
     entries.push({ kind: entry.kind, id: entry.id, sealed: file.slice(offset, offset + entry.byteLength) });
     offset += entry.byteLength;
   }
-  return { vault: parseVaultDocument(header.vault), createdAt: String(header.createdAt), entries };
+  return { vault: parseBackedUpVault(header.vault), createdAt: String(header.createdAt), entries };
+}
+
+// ヘッダーに入れた vault の文書が読めないのは、バックアップのファイルが壊れているということ。
+// 同期先の vault.json の誤り（InvalidVaultDocumentError）のまま出すと、画面が同期先の話をしてしまう。
+function parseBackedUpVault(text: string): VaultDocument {
+  try {
+    return parseVaultDocument(text);
+  } catch (error) {
+    if (error instanceof InvalidVaultDocumentError) {
+      throw new InvalidBackupError("the vault document in the backup is malformed");
+    }
+    throw error;
+  }
 }

@@ -116,6 +116,17 @@ export function restoreTabsIn(state: TabsState, remembered: RememberedTabs, tabE
   return { ...state, openTabs, pinnedTabs, activeTab: state.activeTab ?? rememberedActiveTab, previewTab: state.previewTab ?? rememberedPreviewTab };
 }
 
+// 中身の消えたタブ（完全に削除したメモ、消えたノートブックのデータベース表示）を捨てる。閉じたタブの控えからも捨てて、開き直せなくする。
+// 選んでいたタブが消えたら、閉じたときと同じく、その右（無ければ左）のタブを選ぶ。
+export function discardMissingTabsIn(state: TabsState, tabExists: (tabId: string) => boolean): TabsState {
+  const missingTabs = state.openTabs.filter((tabId) => !tabExists(tabId));
+  const closedTabs = state.closedTabs.filter(({ tabId }) => tabExists(tabId));
+  if (missingTabs.length === 0 && closedTabs.length === state.closedTabs.length) {
+    return state;
+  }
+  return { ...closeTabsIn(state, missingTabs), closedTabs };
+}
+
 // ピン留めを付け外しする。ピン留めしたタブは左のピン留めの並びの末尾へ、外したタブはピン留めの並びのすぐ右へ動かす。
 export function togglePinnedTabIn(state: TabsState, tabId: string): TabsState {
   if (!state.openTabs.includes(tabId)) {

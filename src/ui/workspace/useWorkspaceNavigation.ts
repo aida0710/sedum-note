@@ -10,7 +10,7 @@ import { useDialogs } from "../shared/DialogProvider";
 import type { SettingRevealRequest } from "../settings/revealSetting";
 import type { WorkspaceLayout } from "../../core/vault/workspaceLayout";
 import {
-  closeTabsIn, keepPreviewTabIn, moveTabIn, NO_TABS, openKeptTabIn, openPreviewTabIn, openTabIn, otherTabsThan, reopenClosedTabIn, restoreTabsIn, type TabsState, tabsRightOf,
+  closeTabsIn, discardMissingTabsIn, keepPreviewTabIn, moveTabIn, NO_TABS, openKeptTabIn, openPreviewTabIn, openTabIn, otherTabsThan, reopenClosedTabIn, restoreTabsIn, type TabsState, tabsRightOf,
   togglePinnedTabIn,
 } from "./tabState";
 
@@ -81,6 +81,8 @@ export type WorkspaceNavigation = {
   expandedRows: ReadonlyMap<string, boolean>;
   // 手元に残した並び（タブと、開け閉めした行）を戻す。tabExists が false を返すタブは捨てる。
   restoreLayout: (layout: WorkspaceLayout, tabExists: (tabId: string) => boolean) => void;
+  // 開いている間に中身が消えたタブ（tabExists が false を返すタブ）を捨てる（useDiscardTabsOfRemovedRecords.ts）。
+  discardMissingTabs: (tabExists: (tabId: string) => boolean) => void;
   searchText: string;
   setSearchText: (text: string) => void;
   // ショートカットからの合図。押すたびに数が増え、受け取る側が欄を開いてカーソルを置く。
@@ -175,6 +177,9 @@ export function useWorkspaceNavigation(initialNoteId: string | null = null): Wor
   );
 
   // 戻すまでの間に利用者が開け閉めした行は、そちらを残す。
+  const discardMissingTabs = useCallback<WorkspaceNavigation["discardMissingTabs"]>((tabExists) => {
+    setTabs((current) => discardMissingTabsIn(current, tabExists));
+  }, []);
   const restoreLayout = useCallback<WorkspaceNavigation["restoreLayout"]>((layout, tabExists) => {
     setTabs((current) => restoreTabsIn(current, layout, tabExists));
     // 戻すまでの間に設定のページを選んでいたら、そちらを残す。知らない名前のページ（前のバージョンのもの）は捨てる。
@@ -228,7 +233,7 @@ export function useWorkspaceNavigation(initialNoteId: string | null = null): Wor
       setSettingRevealRequest((previous) => ({ serial: (previous?.serial ?? 0) + 1, label }));
       openSettings(page);
     },
-    isExpanded, setExpanded, expandedRows, restoreLayout, searchText, setSearchText,
+    isExpanded, setExpanded, expandedRows, restoreLayout, discardMissingTabs, searchText, setSearchText,
     searchFocusRequest, requestSearchFocus: () => setSearchFocusRequest((count) => count + 1),
     findInNoteRequest,
     requestFindInNote: (showReplace = false) => setFindInNoteRequest(({ serial }) => ({ serial: serial + 1, showReplace: showReplace === true })),

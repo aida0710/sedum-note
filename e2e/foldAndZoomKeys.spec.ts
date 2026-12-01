@@ -135,3 +135,59 @@ test("項目にズームしている間、直下の子の空の項目で Enter �
   await expect(zoomBackButton(page)).toBeVisible();
   await expect(line(page, "打った文字")).toBeVisible();
 });
+
+const FOLDED_HEADING_HTML = '<h2 data-collapsed="true">たたんだ見出し</h2><p>隠れた段落</p><h2>次の見出し</h2><p>末尾</p>';
+const topLevelTexts = (page: Page) => page.locator(".ProseMirror > *").allInnerTexts();
+
+test("たたんだ見出しの末尾で Delete を押すと、見出しが開いてから、下の段落が見えたままつながる", async ({ page }) => {
+  await openNoteWith(page, FOLDED_HEADING_HTML);
+  await placeCursorInBlock(page, "たたんだ見出し", "end");
+  await page.keyboard.press("Delete");
+  await expect(page.locator(".ProseMirror h2").first()).toHaveText("たたんだ見出し隠れた段落");
+  await expect(page.locator(".ProseMirror h2").first()).not.toHaveAttribute("data-collapsed", "true");
+  expect(await topLevelTexts(page)).toEqual(["たたんだ見出し隠れた段落", "次の見出し", "末尾"]);
+});
+
+test("たたんだ見出しのセクションを区切る見出しの先頭で Backspace を押して段落に戻すと、見出しが開き、段落に戻した行もその下も見えたままになる", async ({ page }) => {
+  await openNoteWith(page, FOLDED_HEADING_HTML);
+  await placeCursorInBlock(page, "次の見出し", "start");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator(".ProseMirror h2").first()).not.toHaveAttribute("data-collapsed", "true");
+  for (const text of ["隠れた段落", "次の見出し", "末尾"]) {
+    await expect(line(page, text)).toBeVisible();
+  }
+});
+
+test("カーソルを中に残したまま見出しをたたんでも、たたんだままになる", async ({ page }) => {
+  await openNoteWith(page, '<h2>見出し</h2><p>中の段落</p><h2>次の見出し</h2>');
+  await placeCursorInBlock(page, "中の段落", "end");
+  await page.locator(".ProseMirror h2").first().getByRole("button", { name: "折りたたむ" }).click();
+  await expect(line(page, "中の段落")).toBeHidden();
+});
+
+test("たたんだ見出しの文字を全部消して Enter を押すと、見出しが開き、打った文字は次の見出しに入らない", async ({ page }) => {
+  await openNoteWith(page, FOLDED_HEADING_HTML);
+  await placeCursorInBlock(page, "たたんだ見出し", "end");
+  for (let count = 0; count < "たたんだ見出し".length; count += 1) {
+    await page.keyboard.press("Backspace");
+  }
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("足した文字");
+  await expect(page.locator(".ProseMirror h2", { hasText: "次の見出し" })).toHaveText("次の見出し");
+  await expect(page.getByText("足した文字")).toBeVisible();
+  await expect(line(page, "隠れた段落")).toBeVisible();
+});
+
+test("たたんだ項目の末尾で Delete を押すと、項目が開いて、子の項目が見える", async ({ page }) => {
+  await openNoteWith(page, FOLDED_LIST_HTML);
+  await placeCursorInBlock(page, "親", "end");
+  await page.keyboard.press("Delete");
+  await expect(page.getByText("子 1")).toBeVisible();
+});
+
+test("たたんだ項目のすぐ後ろの項目の先頭で Backspace を押すと、項目が開いて、子の項目が見える", async ({ page }) => {
+  await openNoteWith(page, FOLDED_LIST_HTML);
+  await placeCursorInBlock(page, "次の項目", "start");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByText("子 1")).toBeVisible();
+});

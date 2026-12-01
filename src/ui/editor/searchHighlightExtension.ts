@@ -105,7 +105,12 @@ export const SearchHighlight = Extension.create({
         }
         if (dispatch) {
           startNewUndoStep(state);
-          dispatch(replaceMatch(tr, match, replacement));
+          const replaced = replaceMatch(tr, match, replacement);
+          // 次に選ぶのは、いま入れた文字より後ろの最初の当たり。置換後の文字に検索の言葉が入っていても（a → aa）、
+          // 入れた文字をもう一度置き換えない。後ろに無ければ、先頭の当たりへ戻る。
+          const replacedEnd = replaced.mapping.map(match.to);
+          const nextIndex = findSearchMatches(replaced.doc, current.query, current.options).matches.findIndex((candidate) => candidate.from >= replacedEnd);
+          dispatch(replaced.setMeta(searchHighlightKey, { activeIndex: Math.max(nextIndex, 0), revealsActiveMatch: false } satisfies SearchHighlightMeta));
         }
         return true;
       },

@@ -550,3 +550,22 @@ test("選択肢のプロパティが無いノートブックをボードにす�
   await database.getByRole("button", { name: "プロパティを追加" }).click();
   await expect(page.getByRole("dialog", { name: "プロパティ" })).toBeVisible();
 });
+
+test("開いているメモをゴミ箱に入れて完全に削除すると、そのタブは閉じ、残った「元に戻す」を押しても失敗しない", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "消すメモ");
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitem", { name: "ゴミ箱に移動" }).click();
+  await page.locator(".trash-banner").getByRole("button", { name: "完全に削除" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "完全に削除" }).click();
+
+  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(0);
+  const undo = page.getByRole("button", { name: "元に戻す" });
+  if (await undo.isVisible()) {
+    await undo.click();
+  }
+  await expect(page.getByRole("tablist").getByRole("tab")).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});

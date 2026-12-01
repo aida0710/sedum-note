@@ -5,11 +5,14 @@
 //          たたんだままでは、新しい段落をどこに作っても隠れる。
 //   Enter（どちらも、先頭で押したとき）: たたんだまま、上に空の項目・段落を足す。
 //   Tab（たたんだ項目のすぐ下の項目）: 字下げの行き先になる上の項目を開く（開かないと、字下げした項目が隠れる）。
+//   Delete（ブロックの末尾）・Backspace（ブロックの先頭）: つながる相手が隠れていれば、隠しているものを開いてから、既定のとおりつなぐ。
+//          開かないと、見えていない文字が消えたり、見えていない文字とつながったりする。
 
 import { type Editor, Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode, ResolvedPos } from "@tiptap/pm/model";
 import { type EditorState, TextSelection } from "@tiptap/pm/state";
 import { FOLDED_ATTRIBUTE } from "../../core/notes/bodyContentChange";
+import { collapsedPositionsHiding } from "./folding";
 
 // ズームしている項目の題の行の Enter（zoom.ts の 1100）の次に見る。ID を持つブロックの Enter（blockIds.ts の 1000）や、
 // 箇条書きの Enter・Tab（既定の 100）より先。
@@ -53,10 +56,13 @@ function siblingBlockWith(state: EditorState, foldedBlock: ProseMirrorNode, cont
 function splitFoldedBlock(editor: Editor): boolean {
   const { state } = editor;
   const cursor = cursorInFoldedBlock(state);
-  if (!cursor || cursor.$cursor.parent.content.size === 0) {
+  if (!cursor) {
     return false;
   }
   const { $cursor, foldedBlock, foldedPosition } = cursor;
+  if ($cursor.parent.content.size === 0) {
+    return false;
+  }
   if ($cursor.parentOffset === 0) {
     const blockAbove = siblingBlockWith(state, foldedBlock, null);
     if (blockAbove) {
@@ -102,6 +108,31 @@ function unfoldItemAbove(editor: Editor): boolean {
   return false;
 }
 
+// カーソルのあるブロックの端で消すキーを押したとき、つながる相手（forward なら後ろ、そうでなければ前の文字）が隠れていれば、
+// 隠しているたたんだ項目・見出しを開く。消すこと（つなぐこと）そのものは、既定の処理に任せる。
+function unfoldBlocksHidingNeighbor(editor: Editor, direction: "forward" | "backward"): boolean {
+  const { state } = editor;
+  const { $from, empty } = state.selection;
+  const atEdge = direction === "forward" ? $from.parentOffset === $from.parent.content.size : $from.parentOffset === 0;
+  if (!empty || !$from.parent.isTextblock || !atEdge) {
+    return false;
+  }
+  const neighbor = direction === "forward"
+    ? TextSelection.findFrom(state.doc.resolve($from.after()), 1, true)
+    : TextSelection.findFrom(state.doc.resolve($from.before()), -1, true);
+  if (!neighbor) {
+    return false;
+  }
+  const transaction = state.tr;
+  for (const collapsedPosition of collapsedPositionsHiding(state.doc, neighbor.from)) {
+    transaction.setNodeAttribute(collapsedPosition, FOLDED_ATTRIBUTE, false);
+  }
+  if (transaction.docChanged) {
+    editor.view.dispatch(transaction);
+  }
+  return false;
+}
+
 export const FoldedBlockKeys = Extension.create({
   name: "foldedBlockKeys",
   priority: AFTER_ZOOM_KEYMAPS,
@@ -109,6 +140,8 @@ export const FoldedBlockKeys = Extension.create({
     return {
       Enter: ({ editor }) => splitFoldedBlock(editor as Editor),
       Tab: ({ editor }) => unfoldItemAbove(editor as Editor),
+      Delete: ({ editor }) => unfoldBlocksHidingNeighbor(editor as Editor, "forward"),
+      Backspace: ({ editor }) => unfoldBlocksHidingNeighbor(editor as Editor, "backward"),
     };
   },
 });
