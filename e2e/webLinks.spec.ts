@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createNoteOnDesktop, insertBodyHtml, PHONE_VIEWPORT, placeCursorInBlock, startLocalVault } from "./devices";
+import { createNoteOnDesktop, insertBodyHtml, PHONE_VIEWPORT, placeCursorInBlock, startLocalVault, unlockApp } from "./devices";
 
 const LINK_URL = "https://example.com/docs/guide";
 const BODY_WITH_LINK_HTML = `<p>資料は <a href="${LINK_URL}">こちらの手引き</a> にある</p><p>次の段落</p>`;
@@ -119,3 +119,26 @@ for (const [destination, shortcut, landmark] of [
     expect(pageErrors).toEqual([]);
   });
 }
+
+test("リンクの面を出したまま、別のタブでロックされても、ロックの画面に移る", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "リンク");
+  await insertBodyHtml(page, BODY_WITH_LINK_HTML);
+  // 同じ保存を使う別のタブ。
+  const otherTab = await page.context().newPage();
+  await otherTab.goto("/");
+  await unlockApp(otherTab);
+  await page.bringToFront();
+  await page.locator(".ProseMirror a").click();
+  await expect(linkPopover(page)).toBeVisible();
+
+  await otherTab.bringToFront();
+  await otherTab.getByRole("button", { name: "設定", exact: true }).click();
+  await otherTab.getByRole("button", { name: "セキュリティ" }).click();
+  await otherTab.getByRole("button", { name: "今すぐロック" }).click();
+  await expect(page.getByRole("heading", { name: "ロックを解除" })).toBeVisible();
+  await expect(linkPopover(page)).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+});
