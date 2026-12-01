@@ -250,6 +250,26 @@ test("録音のボタンで録り始め、止めると音声が添付される�
   await expect(attachment.locator("audio")).toHaveAttribute("src", /^blob:/);
 });
 
+test("脚注のあるメモを HTML で書き出すと、本文に番号の印が、本文の後ろに脚注の文が出る", async ({ page }) => {
+  await startLocalVault(page);
+  await page.getByPlaceholder("タイトル").fill("脚注つき");
+  await page.getByPlaceholder("タイトル").press("Enter");
+  await page.keyboard.type("本文");
+  await page.locator(".ProseMirror").evaluate((element) => {
+    const body = element as HTMLElement & { editor: { commands: { insertContent: (content: unknown) => boolean } } };
+    body.editor.commands.insertContent({ type: "footnoteReference", attrs: { text: "補足 <1>" } });
+  });
+  await page.getByRole("button", { name: "その他の操作" }).click();
+  await page.getByRole("menuitem", { name: "エクスポート" }).click();
+  const dialog = page.getByRole("dialog", { name: "メモをエクスポート" });
+  await dialog.getByRole("radio", { name: "HTML" }).click();
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "エクスポート" }).click();
+  const html = await readFile(await (await download).path(), "utf8");
+  expect(html).toContain("本文<sup>[1]</sup>");
+  expect(html).toContain("<ol><li>補足 &lt;1&gt;</li></ol>");
+});
+
 test("最初の画面で確認のパスフレーズの不一致を出したあと、打ち直して一致させると、送り直す前に誤りは消える", async ({ page }) => {
   await page.goto("/");
   await page.getByLabel("パスフレーズ", { exact: true }).fill("correct horse battery");

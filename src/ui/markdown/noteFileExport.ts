@@ -7,7 +7,7 @@ import type { LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import type { ReportProgress } from "../../core/progress/taskProgress";
 import { withFrontMatter } from "./frontMatter";
-import { bodyPlainText } from "../../core/notes/bodyText";
+import { bodyFootnoteTexts, bodyPlainText } from "../../core/notes/bodyText";
 import { bodyToHtml, noteAsHtmlFile } from "./htmlDocument";
 import { type BodyExportContext, bodyToMarkdown } from "./markdownDocument";
 import { encodeMarkdownPath, relativePath, safeFileName, UniquePaths } from "./markdownFileNames";
@@ -47,9 +47,15 @@ const NOTE_FILE_WRITERS: Record<NoteFileFormat, NoteFileWriter> = {
     extension: ".txt",
     mimeType: "text/plain",
     includesAttachments: false,
-    fileText: (note) => `${note.content.title}\n\n${bodyPlainText(note.body)}\n`,
+    fileText: (note) => `${note.content.title}\n\n${bodyPlainText(note.body)}\n${footnoteLines(note.body)}`,
   },
 };
+
+// テキストの書き出しの末尾に足す、脚注の文（1 行に 1 つ）。脚注の文は本文の文字ではないので、平文には入らない。
+function footnoteLines(body: LiveNote["body"]): string {
+  const texts = bodyFootnoteTexts(body);
+  return texts.length === 0 ? "" : `\n${texts.map((text) => `* ${text}`).join("\n")}\n`;
+}
 
 export type NoteFileExport = {
   suggestedName: string;

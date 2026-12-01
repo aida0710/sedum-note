@@ -5,21 +5,24 @@
 //   ファイル   <a href="添付のパス">名前</a>
 //   メモへのリンク  リンク先のメモのタイトル（文字だけ）
 //   ブロックの埋め込み  元のメモのタイトル（文字だけの段落）
+//   脚注       本文の印は <sup>[番号]</sup>、脚注の文は本文の後ろの番号付きの一覧（番号は出てくる順）
 
-import { generateHTML, type JSONContent, type Node } from "@tiptap/core";
+import { generateHTML, type Node } from "@tiptap/core";
 import type * as Y from "yjs";
-import { ATTACHMENT_FILE_NODE, ATTACHMENT_IMAGE_NODE, BLOCK_EMBED_NODE, NOTE_LINK_NODE } from "../../core/notes/bodyText";
+import { ATTACHMENT_FILE_NODE, ATTACHMENT_IMAGE_NODE, BLOCK_EMBED_NODE, FOOTNOTE_NODE, NOTE_LINK_NODE } from "../../core/notes/bodyText";
 import { documentExtensions } from "../editor/editorExtensions";
+import { withFootnoteNumbers } from "../editor/footnoteNode";
 import { bodyToExportDocument, type BodyExportContext } from "./markdownDocument";
 
 type HtmlOutput = [string, Record<string, string>, ...unknown[]];
 
-// 書き出すときだけ付ける属性（exportPath は添付のリンク先、exportTitle はリンク先のメモのタイトル）を読んで、HTML の形にする。
+// 書き出すときだけ付ける属性（exportPath は添付のリンク先、exportTitle はリンク先のメモのタイトル、exportNumber は脚注の番号）を読んで、HTML の形にする。
 const htmlRenderers: Record<string, (attributes: Record<string, unknown>) => HtmlOutput> = {
   [ATTACHMENT_IMAGE_NODE]: (attributes) => ["img", { src: String(attributes.exportPath), alt: String(attributes.fileName ?? "") }],
   [ATTACHMENT_FILE_NODE]: (attributes) => ["p", {}, ["a", { href: String(attributes.exportPath) }, String(attributes.fileName ?? "")]],
   [NOTE_LINK_NODE]: (attributes) => ["span", {}, String(attributes.exportTitle ?? "")],
   [BLOCK_EMBED_NODE]: (attributes) => ["p", {}, String(attributes.exportTitle ?? "")],
+  [FOOTNOTE_NODE]: (attributes) => ["sup", {}, `[${String(attributes.exportNumber ?? "")}]`],
 };
 
 function htmlExtensions() {
@@ -28,7 +31,7 @@ function htmlExtensions() {
     return render
       ? (extension as Node).extend({
         addAttributes() {
-          return { ...this.parent?.(), exportPath: { default: null, rendered: false }, exportTitle: { default: null, rendered: false } };
+          return { ...this.parent?.(), exportPath: { default: null, rendered: false }, exportTitle: { default: null, rendered: false }, exportNumber: { default: null, rendered: false } };
         },
         renderHTML: ({ node }) => render(node.attrs) as never,
       })
@@ -37,7 +40,12 @@ function htmlExtensions() {
 }
 
 export function bodyToHtml(body: Y.XmlFragment, context: BodyExportContext): string {
-  return generateHTML(bodyToExportDocument(body, context) as JSONContent, htmlExtensions());
+  const { document, texts: footnoteTexts } = withFootnoteNumbers(bodyToExportDocument(body, context));
+  const bodyHtml = generateHTML(document, htmlExtensions());
+  if (footnoteTexts.length === 0) {
+    return bodyHtml;
+  }
+  return `${bodyHtml}<hr><ol>${footnoteTexts.map((text) => `<li>${escapeHtml(text)}</li>`).join("")}</ol>`;
 }
 
 function escapeHtml(text: string): string {
