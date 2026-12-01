@@ -27,7 +27,9 @@ type WebLinkPopoverProps = {
 function webLinkAtCursor(editor: Editor): { href: string; cursor: number } | null {
   const { selection, schema } = editor.state;
   const linkType = schema.marks.link;
-  if (!selection.empty || !linkType || !editor.view.hasFocus()) {
+  // エディタが画面に付く前と外れたあとは、view に触ると例外になる（tiptap は付く前の view を代わりの物で返し、
+  // 知らない属性を読むと投げる）。ロックを解除した直後の最初の描画がこれに当たると、画面全体が落ちる。
+  if (!selection.empty || !linkType || !editor.isInitialized || !editor.view.hasFocus()) {
     return null;
   }
   // リンクのすぐ前とすぐ後ろ（リンクの端）にカーソルがあるときも、そのリンクとして扱う。
