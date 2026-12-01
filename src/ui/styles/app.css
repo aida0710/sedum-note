@@ -837,6 +837,8 @@ svg.lucide { stroke-width: 1.75; }
 /* メモへのリンクの見本（editor/NoteLinkPreview.tsx）。メニューと同じ面の形にする。 */
 .note-link-preview { position: fixed; z-index: var(--layer-preview); width: min(320px, calc(100vw - 16px)); background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--elevation-popover); padding: 10px 12px; pointer-events: none; display: flex; flex-direction: column; gap: 6px; }
 /* 本文の Web のリンクの中にカーソルがある間に出す、リンク先と操作の面（editor/WebLinkPopover.tsx）。メモへのリンクの見本と同じ面にする。 */
+/* 面の位置の基準。本文のすぐ後ろに置き、場所を取らない。 */
+.web-link-popover-anchor { position: relative; height: 0; }
 .web-link-popover { position: absolute; z-index: var(--layer-in-pane); display: flex; align-items: center; gap: 2px; max-width: min(420px, 100%); padding: 4px 4px 4px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--elevation-popover); font-size: var(--font-size-small); line-height: 1.5; letter-spacing: 0; user-select: none; }
 .web-link-url { min-width: 0; margin-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .note-link-preview-title { font-weight: 700; font-size: var(--font-size-ui); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

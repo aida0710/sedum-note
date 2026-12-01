@@ -445,6 +445,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
             </>
           )}
           <EditorContent editor={editor} />
+          <WebLinkPopover editor={editor} onOpenLink={(url) => void openWebLink.run(url)} onAskLink={askLink} />
           {!isZoomed && (
             <>
               <NoteFootnotes editor={editor} />
@@ -470,7 +471,6 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
         <DocumentScanDialog photo={photoToScan} onCancel={() => { setPhotoToScan(null); deleteCapturedPhotos(); }}
           onScanned={(straightened) => { setPhotoToScan(null); attachments.takeFiles([straightened]); }} />
       )}
-      <WebLinkPopover editor={editor} onOpenLink={(url) => void openWebLink.run(url)} onAskLink={askLink} />
       <SlashMenu controller={slashMenuController} />
       {!isMobile && <BlockMenu editor={editor} controller={blockMenuController} />}
       {pickingNoteLink && (

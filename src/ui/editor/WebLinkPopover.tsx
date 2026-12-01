@@ -1,10 +1,11 @@
 // 本文の Web のリンクの中にカーソルがある間、そのすぐ下に出す小さな面。リンク先の URL を見せ、開く・編集・解除のボタンを置く。
-// 本文と一緒に送られるよう、エディタを包む要素（持ち手と同じ所）の中に描く。
+// 本文と一緒に送られるよう、本文のすぐ後ろに置いた高さ 0 の要素を基準に描く（NoteEditor が EditorContent の次に置く）。
+// エディタを包む要素は tiptap のもので、エディタを片付けるときに中身を別の要素へ移す。そこへ描くと、
+// React が面を取り除けずに画面全体が落ちる。
 
 import { type Editor, useEditorState } from "@tiptap/react";
 import { ExternalLink, type LucideIcon, Pencil, Unlink } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { type MessageKey, translate } from "../i18n/translate";
 
 import { openableWebLinkUrl } from "../shared/openableWebLinkUrl";
@@ -38,26 +39,39 @@ function webLinkAtCursor(editor: Editor): { href: string; cursor: number } | nul
 
 export function WebLinkPopover({ editor, onOpenLink, onAskLink }: WebLinkPopoverProps) {
   const link = useEditorState({ editor, selector: ({ editor: current }) => webLinkAtCursor(current) });
+  const anchorRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
-  const container = editor.view.dom.parentElement;
   useLayoutEffect(() => {
+    const anchor = anchorRef.current;
     const popover = popoverRef.current;
-    if (!link || !container || !popover) {
+    if (!link || !anchor || !popover) {
       setPosition(null);
       return;
     }
     const cursorBox = editor.view.coordsAtPos(link.cursor);
-    const containerBox = container.getBoundingClientRect();
-    const rightmostLeft = Math.max(0, containerBox.width - popover.offsetWidth);
+    const anchorBox = anchor.getBoundingClientRect();
+    const rightmostLeft = Math.max(0, anchorBox.width - popover.offsetWidth);
     setPosition({
-      top: cursorBox.bottom - containerBox.top + GAP_BELOW_LINE,
-      left: Math.min(Math.max(0, cursorBox.left - containerBox.left - LEFT_OF_CURSOR), rightmostLeft),
+      top: cursorBox.bottom - anchorBox.top + GAP_BELOW_LINE,
+      left: Math.min(Math.max(0, cursorBox.left - anchorBox.left - LEFT_OF_CURSOR), rightmostLeft),
     });
-  }, [link, container, editor]);
-  if (!link || !container) {
-    return null;
-  }
+  }, [link, editor]);
+  return (
+    <div ref={anchorRef} className="web-link-popover-anchor">
+      {link && <WebLinkActions editor={editor} link={link} popoverRef={popoverRef} position={position} onOpenLink={onOpenLink} onAskLink={onAskLink} />}
+    </div>
+  );
+}
+
+type WebLinkActionsProps = WebLinkPopoverProps & {
+  link: { href: string };
+  popoverRef: RefObject<HTMLDivElement | null>;
+  // 置く場所を測り終えるまでは null（見えないまま描いて、大きさを測る）。
+  position: { top: number; left: number } | null;
+};
+
+function WebLinkActions({ editor, link, popoverRef, position, onOpenLink, onAskLink }: WebLinkActionsProps) {
   const openableUrl = openableWebLinkUrl(link.href);
   const editLink = async () => {
     const href = await onAskLink(link.href);
@@ -71,14 +85,13 @@ export function WebLinkPopover({ editor, onOpenLink, onAskLink }: WebLinkPopover
       <Icon size={ICON_SIZE.button} />
     </button>
   );
-  return createPortal(
+  return (
     <div ref={popoverRef} className="web-link-popover" role="group" aria-label={translate("editor.link")} contentEditable={false}
       style={position ?? { visibility: "hidden" }}>
       <span className="web-link-url" title={link.href}>{link.href}</span>
       {openableUrl && action("editor.openLink", ExternalLink, () => onOpenLink(openableUrl))}
       {editor.isEditable && action("editor.editLink", Pencil, () => void editLink())}
       {editor.isEditable && action("editor.removeLink", Unlink, () => editor.chain().focus().extendMarkRange("link").unsetLink().run())}
-    </div>,
-    container,
+    </div>
   );
 }
