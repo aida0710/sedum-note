@@ -69,6 +69,7 @@ import { WebLinkPopover } from "./WebLinkPopover";
 import { placeCursorFromBlankArea } from "./blankAreaClick";
 import { webLinkUrlAtModifierClick } from "./webLinks";
 import { openExternalUrl } from "../platform/openExternalUrl";
+import { whenEditorViewMounted } from "./editorViewMount";
 import { SlashMenuController } from "./slashMenuController";
 import { BlockMenuController } from "./blockMenuController";
 import { BlockMenu } from "./BlockMenu";
@@ -207,7 +208,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
   // リンクの先のブロックか、左の列の検索の当たりへ送って開くときは、前に見ていた位置へ戻さない。
   useRememberedNoteView({ noteId, editor, scrollContainer: documentScroll, skipRestore: blockToReveal?.noteId === noteId || opensAtSearchMatch(noteId, highlightedText) });
   // ダイアログを閉じて本文へ戻るときは、エディタのカーソルの位置ごと戻す（view.focus() は今の選択を DOM へ写してから戻す）。
-  useEffect(() => (editor ? registerFocusRestorer(editor.view.dom, () => editor.view.focus()) : undefined), [editor]);
+  useEffect(() => (editor ? whenEditorViewMounted(editor, () => registerFocusRestorer(editor.view.dom, () => editor.view.focus())) : undefined), [editor]);
 
   // 題の欄から本文の先頭へ移る。textForBody があれば（題の途中で Enter）、本文の先頭に段落を足して入れる。
   const moveToBodyStart = (textForBody: string) => {
