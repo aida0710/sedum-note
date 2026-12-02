@@ -136,3 +136,18 @@ test("置換後の文字に検索の言葉が入っていても、「置換」�
   }
   await expect(page.locator(".ProseMirror p")).toHaveText("aa aa aa");
 });
+
+test("ズームしている間の「すべて置換」は、ズームの中の当たりだけを置き換える", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "ズームと置換");
+  await insertBodyHtml(page, "<p>前書き target</p><h1>第一章</h1><p>一章の本文 target</p><h1>第二章</h1><p>二章の本文 target</p>");
+  await page.locator(".ProseMirror h1", { hasText: "第一章" }).click();
+  await page.keyboard.press("Control+.");
+  await page.keyboard.press("Control+r");
+  await findInput(page).fill("target");
+  await page.getByPlaceholder("置換後のテキスト", { exact: true }).fill("REPLACED");
+  await page.locator(".find-bar").getByRole("button", { name: "すべて置換" }).click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+Shift+.");
+  await expect(page.locator(".ProseMirror p")).toHaveText(["前書き target", "一章の本文 REPLACED", "二章の本文 target"]);
+});
