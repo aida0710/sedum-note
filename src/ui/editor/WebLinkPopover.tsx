@@ -7,6 +7,7 @@ import { type Editor, useEditorState } from "@tiptap/react";
 import { ExternalLink, type LucideIcon, Pencil, Unlink } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { type MessageKey, translate } from "../i18n/translate";
+import { isEditorViewMounted } from "./editorViewMount";
 
 import { openableWebLinkUrl } from "../shared/openableWebLinkUrl";
 import { ICON_SIZE } from "../shared/iconSizes";
@@ -27,9 +28,8 @@ type WebLinkPopoverProps = {
 function webLinkAtCursor(editor: Editor): { href: string; cursor: number } | null {
   const { selection, schema } = editor.state;
   const linkType = schema.marks.link;
-  // エディタが画面に付く前と外れたあとは、view に触ると例外になる（tiptap は付く前の view を代わりの物で返し、
-  // 知らない属性を読むと投げる）。ロックを解除した直後の最初の描画がこれに当たると、画面全体が落ちる。
-  if (!selection.empty || !linkType || !editor.isInitialized || !editor.view.hasFocus()) {
+  // view が付いてから読む（editorViewMount.ts）。
+  if (!selection.empty || !linkType || !isEditorViewMounted(editor) || !editor.view.hasFocus()) {
     return null;
   }
   // リンクのすぐ前とすぐ後ろ（リンクの端）にカーソルがあるときも、そのリンクとして扱う。

@@ -40,7 +40,6 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "publisher": "aida0710",
     "windows": {
       "nsis": {
         "languages": ["Japanese", "English"],

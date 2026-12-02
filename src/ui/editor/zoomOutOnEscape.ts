@@ -10,6 +10,7 @@ import { type RefObject, useEffect } from "react";
 import { isEscapeOwnedElsewhere, isMenuOpen } from "../shared/escapeOwners";
 import { isImeKeyEvent } from "../shared/imeKeyEvent";
 import { zoomOutOneLevel } from "./zoom";
+import { isEditorViewMounted } from "./editorViewMount";
 
 // 「/」の候補（既定の 100）が Esc で閉じるのを先にする。
 const AFTER_SLASH_MENU = 50;
@@ -34,7 +35,7 @@ export function useZoomOutOnEscape({ editor, isZoomed, noteArea }: { editor: Edi
       const target = event.target instanceof Element ? event.target : null;
       const isInThisNote = target === document.body || (target !== null && noteArea.current?.contains(target) === true);
       // 本文の中の Esc は、ZoomOutOnEscape が受ける。
-      const isInBody = target !== null && editor.view.dom.contains(target);
+      const isInBody = target !== null && isEditorViewMounted(editor) && editor.view.dom.contains(target);
       if (!isInThisNote || isInBody || isEscapeOwnedElsewhere(target)) {
         return;
       }
