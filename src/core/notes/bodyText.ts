@@ -53,7 +53,26 @@ export function nodePlainText(node: Y.XmlElement): string {
   return parts.join("").replace(/\n{2,}/g, "\n").trim();
 }
 
-function collectText(node: BodyNode, parts: string[]): void {
+// 数式のノード（src/ui/editor/mathNodes.tsx）。式は、本文の文字ではなく、属性 latex に持つ。
+const INLINE_MATH_NODE = "inlineMath";
+const BLOCK_MATH_NODE = "blockMath";
+
+// テキストのファイルに書き出す本文。平文（bodyPlainText）に、文字として持っていないもの（数式の式、ほかのメモへのリンクの
+// 題）を足す。noteTitle は、リンク先のメモの題（無くなったメモは null）。
+export function bodyExportText(body: Y.XmlFragment, noteTitle: (noteId: string) => string | null): string {
+  const parts: string[] = [];
+  collectText(body, parts, (node) => {
+    if (node.nodeName === INLINE_MATH_NODE || node.nodeName === BLOCK_MATH_NODE) {
+      const latex = String(node.getAttribute("latex") ?? "");
+      return node.nodeName === BLOCK_MATH_NODE ? `${latex}\n` : latex;
+    }
+    return node.nodeName === NOTE_LINK_NODE ? noteTitle(String(node.getAttribute("noteId") ?? "")) ?? "" : null;
+  });
+  return parts.join("").replace(/\n{2,}/g, "\n").trim();
+}
+
+// textOfNode が文字を返したノードは、中へ降りずに、その文字を本文の文字として扱う。
+function collectText(node: BodyNode, parts: string[], textOfNode?: (node: Y.XmlElement) => string | null): void {
   if (node instanceof Y.XmlText) {
     // toString は書式をタグとして含むので、挿入された文字だけを拾う。
     for (const operation of node.toDelta() as Array<{ insert?: unknown }>) {
@@ -66,8 +85,13 @@ function collectText(node: BodyNode, parts: string[]): void {
   if (node instanceof Y.XmlHook) {
     return;
   }
+  const ownText = node instanceof Y.XmlElement ? textOfNode?.(node) ?? null : null;
+  if (ownText !== null) {
+    parts.push(ownText);
+    return;
+  }
   for (const child of node.toArray()) {
-    collectText(child as BodyNode, parts);
+    collectText(child as BodyNode, parts, textOfNode);
   }
   if (node instanceof Y.XmlElement && BLOCK_NODE_NAMES.has(node.nodeName)) {
     parts.push("\n");
