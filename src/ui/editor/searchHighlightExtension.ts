@@ -4,7 +4,7 @@
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { DEFAULT_SEARCH_OPTIONS, findSearchMatches, type SearchMatch, type SearchOptions } from "./searchMatches";
-import { REVEAL_POSITION_META } from "./zoom";
+import { isInsideZoom, REVEAL_POSITION_META } from "./zoom";
 import { collapsedPositionsHiding } from "./folding";
 import { revealPositionInBody } from "./bodyScroll";
 import { startNewUndoStep } from "./undoSteps";
@@ -115,7 +115,8 @@ export const SearchHighlight = Extension.create({
         return true;
       },
       replaceAllSearchMatches: (replacement) => ({ state, tr, dispatch }) => {
-        const matches = searchHighlightKey.getState(state)?.matches ?? [];
+        // ズームしている間は、ズームの中（見えている所）の当たりだけを置き換える。見えていない所は書き換えない。
+        const matches = (searchHighlightKey.getState(state)?.matches ?? []).filter((match) => isInsideZoom(state, match.from, match.to));
         if (matches.length === 0) {
           return false;
         }

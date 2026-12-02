@@ -32,6 +32,14 @@ export class InvalidBackupError extends Error {
   }
 }
 
+// バックアップの中に、開けない記録か添付がある（保存先の不良や転送の途中で中身が変わった）。開けるものは戻せる。
+export class DamagedBackupError extends InvalidBackupError {
+  constructor(readonly unreadableEntryCount: number, readonly entryCount: number) {
+    super(`the backup has ${unreadableEntryCount} unreadable entries out of ${entryCount}`);
+    this.name = "DamagedBackupError";
+  }
+}
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 

@@ -12,15 +12,28 @@ export function SpacesSection() {
   const { spaces, activeSpaceId } = useSpaceRegistry();
   const dialogs = useDialogs();
   const confirmPassphrase = useConfirmPassphrase();
+  // 名前が空のスペースと、ほかのスペースと同じ名前のスペースは作らない（切り替えの一覧とロックの画面で見分けられない）。
+  const findNameProblem = (name: string, renamedSpaceId: string | null): string | null => {
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      return translate("space.nameMissing");
+    }
+    return spaces.some((space) => space.id !== renamedSpaceId && spaceDisplayName(space) === trimmed) ? translate("space.nameTaken") : null;
+  };
   const add = async () => {
-    const name = (await dialogs.prompt({ title: translate("space.add"), message: translate("space.namePrompt"), confirmLabel: translate("common.add") }))?.trim();
+    const name = (await dialogs.prompt({
+      title: translate("space.add"), message: translate("space.namePrompt"), confirmLabel: translate("common.add"), findProblem: (entered) => findNameProblem(entered, null),
+    }))?.trim();
     if (name) {
       // 足したスペースに切り替わり、そのスペースの最初の設定（パスフレーズの確認と、同期するか）の画面になる。
       addSpace(name);
     }
   };
   const rename = async (space: Space) => {
-    const name = (await dialogs.prompt({ title: translate("notebook.rename"), message: translate("space.namePrompt"), confirmLabel: translate("notebook.rename"), initialValue: space.name }))?.trim();
+    const name = (await dialogs.prompt({
+      title: translate("notebook.rename"), message: translate("space.namePrompt"), confirmLabel: translate("notebook.rename"), initialValue: space.name,
+      findProblem: (entered) => findNameProblem(entered, space.id),
+    }))?.trim();
     if (name) {
       renameSpace(space.id, name);
     }

@@ -69,7 +69,8 @@ export type VaultSession = {
   syncNow: () => Promise<void>;
   exportBackup: (reportProgress?: ReportProgress) => Promise<BackupExport>;
   // 空のデバイスにバックアップを戻し、そのままロックを解除する。
-  restoreBackup: (input: { file: Uint8Array; passphrase: string; reportProgress?: ReportProgress }) => Promise<void>;
+  // 開けないものがあるバックアップは DamagedBackupError で断る。skipsUnreadableEntries を付けると、開けるものだけを戻す。
+  restoreBackup: (input: { file: Uint8Array; passphrase: string; skipsUnreadableEntries?: boolean; reportProgress?: ReportProgress }) => Promise<void>;
   summarizeDeviceData: () => Promise<DeviceDataSummary>;
   // このデバイスのデータと表示の設定を消し、最初の画面から始め直す。ロック中でも使える。
   wipeDeviceData: () => Promise<void>;
@@ -283,11 +284,16 @@ export function useVaultSession(spaceId: string): VaultSession {
       }
       return exportBackup({ localStore: environment.localStore, repository: vault.repository, now: new Date(), reportProgress });
     },
-    restoreBackup: async ({ file, passphrase, reportProgress }) => {
+    restoreBackup: async ({ file, passphrase, skipsUnreadableEntries, reportProgress }) => {
       // バックアップを戻すと、このスペースのパスフレーズは、バックアップのパスフレーズになる。ほかのスペースと同じものだけを受け付ける。
       await verifyPassphraseOfOtherSpaces(spaceId, passphrase);
-      await restoreBackup({ localStore: environment.localStore, file, passphrase, reportProgress });
-      enter(await unlockLocalVault(environment, passphrase));
+      const { skippedEntryCount } = await restoreBackup({ localStore: environment.localStore, file, passphrase, skipsUnreadableEntries, reportProgress });
+      const unlocked = await unlockLocalVault(environment, passphrase);
+      if (skippedEntryCount > 0) {
+        // 入れなかった記録がノートブックなら、その中のメモを「未指定」に出す。
+        await unlocked.repository.releaseRecordsFromMissingNotebooks();
+      }
+      enter(unlocked);
     },
     // 消すのは全部のスペースなので、失われるものも全部のスペースで数える。
     summarizeDeviceData: summarizeAllSpaces,

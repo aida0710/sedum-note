@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createNoteOnDesktop, PASSPHRASE, startLocalVault } from "./devices";
+import { createNoteOnDesktop, openSettingsPage, PASSPHRASE, startLocalVault } from "./devices";
 
 async function unlockApp(page: Page): Promise<void> {
   await page.getByLabel("パスフレーズ", { exact: true }).fill(PASSPHRASE);
@@ -30,4 +30,28 @@ test("ロックの直前に出ていた「元に戻す」の知らせは、ロ�
   await expect(page.getByRole("heading", { name: "ロックを解除" })).toBeVisible();
   // 残すと、ロックの画面から「元に戻す」で、ロックしたあとのメモを書き換えられてしまう。知らせは 6 秒で消えるので、それより前に見る。
   await expect(toast).toHaveCount(0, { timeout: 1_000 });
+});
+
+test("ロックの解除で間違えたあと、パスフレーズを打ち直し始めると、誤りの表示が消える", async ({ page }) => {
+  await startLocalVault(page);
+  // ショートカットが届くよう、メモを開いて本文にフォーカスを置いてからロックする。
+  await createNoteOnDesktop(page, "ロックの前のメモ");
+  await page.keyboard.press("Control+l");
+  await expect(page.getByRole("heading", { name: "ロックを解除" })).toBeVisible();
+  await page.getByLabel("パスフレーズ", { exact: true }).fill("a wrong passphrase");
+  await page.getByRole("button", { name: "解除" }).click();
+  await expect(page.getByRole("alert")).toHaveText("パスフレーズが正しくありません。");
+  await page.getByLabel("パスフレーズ", { exact: true }).fill("c");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("パスフレーズの変更で今のパスフレーズを間違えたあと、打ち直し始めると、誤りの表示が消える", async ({ page }) => {
+  await startLocalVault(page);
+  await openSettingsPage(page, "セキュリティ");
+  await page.getByLabel("現在のパスフレーズ").fill("a wrong passphrase");
+  await page.getByLabel("新しいパスフレーズ").fill("another long passphrase");
+  await page.getByRole("button", { name: "パスフレーズを変更" }).click();
+  await expect(page.getByRole("alert")).toHaveText("パスフレーズが正しくありません。");
+  await page.getByLabel("現在のパスフレーズ").fill("c");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

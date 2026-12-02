@@ -1,6 +1,6 @@
 // 失敗を、利用者に見せる文に直す。
 
-import { InvalidBackupError } from "../../core/backup/backupFile";
+import { DamagedBackupError, InvalidBackupError } from "../../core/backup/backupFile";
 import { MIN_PASSPHRASE_LENGTH } from "../../core/crypto/passphraseKey";
 import { AppUpdateRequiredError } from "../../core/format/dataFormat";
 import { ObjectStoreError } from "../../core/remote/objectStore";
@@ -71,6 +71,9 @@ function knownErrorMessage(error: unknown): string | null {
   }
   if (error instanceof AppUpdateRequiredError) {
     return translate("error.appUpdateRequired");
+  }
+  if (error instanceof DamagedBackupError) {
+    return translate("error.damagedBackup", { unreadable: error.unreadableEntryCount, total: error.entryCount });
   }
   if (error instanceof InvalidBackupError) {
     return translate("error.invalidBackup");

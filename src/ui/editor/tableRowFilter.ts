@@ -3,8 +3,8 @@
 
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { selectedRect } from "@tiptap/pm/tables";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { selectedRect, TableMap } from "@tiptap/pm/tables";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { foldForSearch } from "../../core/notes/searchTextFolding";
 
@@ -33,15 +33,18 @@ function rowMatches(row: ProseMirrorNode, filter: TableRowFilter): boolean {
   return cell.type.name === HEADER_CELL || foldForSearch(cell.textContent).includes(foldForSearch(filter.text));
 }
 
-function filterDecorations(doc: ProseMirrorNode, filter: TableRowFilter | null): DecorationSet {
+// cursorPosition のある行は、条件に合わなくても隠さない。フィルターをかけたまま足した行（まだ空）や、書いている途中の行が
+// 目の前で消えないように。カーソルが別の行へ移ると、条件に合わない行は隠れる。
+function filterDecorations(doc: ProseMirrorNode, filter: TableRowFilter | null, cursorPosition: number): DecorationSet {
   const table = filter ? doc.nodeAt(filter.tablePosition) : null;
   if (!filter || table?.type.name !== "table") {
     return DecorationSet.empty;
   }
   const decorations = [Decoration.node(filter.tablePosition, filter.tablePosition + table.nodeSize, { class: "rows-filtered" })];
   table.forEach((row, offset) => {
-    if (!rowMatches(row, filter)) {
-      const rowPosition = filter.tablePosition + 1 + offset;
+    const rowPosition = filter.tablePosition + 1 + offset;
+    const holdsCursor = cursorPosition > rowPosition && cursorPosition < rowPosition + row.nodeSize;
+    if (!rowMatches(row, filter) && !holdsCursor) {
       decorations.push(Decoration.node(rowPosition, rowPosition + row.nodeSize, { class: "filtered-out-row" }));
     }
   });
@@ -56,8 +59,15 @@ export const TableRowFilterExtension = Extension.create({
         if (!editor.isActive("table") || text.trim() === "") {
           return false;
         }
-        const { tableStart, left } = selectedRect(state);
-        dispatch?.(tr.setMeta(tableRowFilterKey, { filter: { tablePosition: tableStart - 1, column: left, text: text.trim() } } satisfies TableRowFilterMeta));
+        const { table, tableStart, left, top } = selectedRect(state);
+        const filter: TableRowFilter = { tablePosition: tableStart - 1, column: left, text: text.trim() };
+        tr.setMeta(tableRowFilterKey, { filter } satisfies TableRowFilterMeta);
+        // カーソルのある行は隠さないので、条件に合わない行にカーソルがあれば、同じ列の先頭の行（ヘッダー）へ移す。
+        // 移さないと、フィルターをかけた直後に、条件に合わない行が 1 つ残って見える。
+        if (!rowMatches(table.child(top), filter)) {
+          tr.setSelection(TextSelection.near(tr.doc.resolve(tableStart + TableMap.get(table).positionAt(0, left, table) + 1)));
+        }
+        dispatch?.(tr);
         return true;
       },
       clearTableRowFilter: () => ({ tr, dispatch }) => {
@@ -86,7 +96,7 @@ export const TableRowFilterExtension = Extension.create({
           },
         },
         props: {
-          decorations: (state) => filterDecorations(state.doc, tableRowFilterKey.getState(state) ?? null),
+          decorations: (state) => filterDecorations(state.doc, tableRowFilterKey.getState(state) ?? null, state.selection.from),
         },
       }),
     ];

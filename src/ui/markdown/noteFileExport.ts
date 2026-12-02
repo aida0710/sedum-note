@@ -7,7 +7,7 @@ import type { LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import type { ReportProgress } from "../../core/progress/taskProgress";
 import { withFrontMatter } from "./frontMatter";
-import { bodyFootnoteTexts, bodyPlainText } from "../../core/notes/bodyText";
+import { bodyExportText, bodyFootnoteTexts } from "../../core/notes/bodyText";
 import { bodyToHtml, noteAsHtmlFile } from "./htmlDocument";
 import { type BodyExportContext, bodyToMarkdown } from "./markdownDocument";
 import { encodeMarkdownPath, relativePath, safeFileName, UniquePaths } from "./markdownFileNames";
@@ -47,7 +47,7 @@ const NOTE_FILE_WRITERS: Record<NoteFileFormat, NoteFileWriter> = {
     extension: ".txt",
     mimeType: "text/plain",
     includesAttachments: false,
-    fileText: (note) => `${note.content.title}\n\n${bodyPlainText(note.body)}\n${footnoteLines(note.body)}`,
+    fileText: (note, context) => `${note.content.title}\n\n${bodyExportText(note.body, context.noteTitle)}\n${footnoteLines(note.body)}`,
   },
 };
 

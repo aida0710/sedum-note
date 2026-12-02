@@ -111,6 +111,26 @@ describe("Markdown の書き出しと取り込み", () => {
   });
 });
 
+describe("テキストの書き出しの、文字として持っていないもの", () => {
+  it("数式は式を、ほかのメモへのリンクは題を出す", async () => {
+    const repository = await newRepository();
+    const linked = await repository.createNote({ title: "リンク先の題" });
+    const note = await repository.createNote({ title: "式とリンク" });
+    const inlineMath = new Y.XmlElement("inlineMath");
+    inlineMath.setAttribute("latex", "E=mc^2");
+    const noteLink = new Y.XmlElement("noteLink");
+    noteLink.setAttribute("noteId", linked.id);
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [new Y.XmlText("式は "), inlineMath, new Y.XmlText(" 参照: "), noteLink]);
+    const blockMath = new Y.XmlElement("blockMath");
+    blockMath.setAttribute("latex", "a^2+b^2=c^2");
+    note.body.insert(0, [paragraph, blockMath]);
+
+    const exported = await exportNotesAsFiles({ repository, notes: [note], format: "text", language: "ja", untitledName: "無題のメモ", archiveName: "export" });
+    expect(strFromU8(exported.bytes)).toBe("式とリンク\n\n式は E=mc^2 参照: リンク先の題\na^2+b^2=c^2\n");
+  });
+});
+
 describe("Markdown の取り込みのパス", () => {
   it("「/」で始まるパスや「..」を含むパスから、名前が空や「..」のノートブックを作らない", async () => {
     const repository = await newRepository();

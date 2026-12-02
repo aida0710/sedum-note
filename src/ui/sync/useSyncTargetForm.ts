@@ -11,6 +11,7 @@ import type { VaultSession } from "../session/useVaultSession";
 import { EMPTY_REMOTE_CONFIG } from "../shared/RemoteConfigFields";
 import { checkRemoteConfigInput } from "../shared/remoteConfigProblemMessage";
 import { type AsyncAction, useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { chosenSyncKey, findNewSyncKeyProblem, GENERATED_SYNC_KEY, type NewSyncKey } from "./NewSyncKeyChoice";
 
 export type SyncTargetForm = {
@@ -54,6 +55,7 @@ export function useSyncTargetForm(session: VaultSession, initialRemoteConfig: Re
     setRemoteConfig(result.remoteConfig);
     setChecked(result);
   });
+  useForgetProblemsOnEdit(() => { setInputProblem(null); check.clearError(); }, [remoteConfig]);
   return {
     remoteConfig,
     changeRemoteConfig: (changed) => {

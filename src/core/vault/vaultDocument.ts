@@ -88,7 +88,8 @@ function masterKeyBinding(vaultId: string, wrapping: KeyWrapping): string {
 
 function checkSecretStrength(secret: string, wrapping: KeyWrapping): void {
   const length = [...secret].length;
-  if (wrapping === "passphrase" && length < MIN_PASSPHRASE_LENGTH) {
+  // 空白だけのパスフレーズは、長さが足りていても受け付けない（スペースを 10 個打っただけのもの）。
+  if (wrapping === "passphrase" && (length < MIN_PASSPHRASE_LENGTH || secret.trim() === "")) {
     throw new WeakPassphraseError();
   }
   if (wrapping === "syncKey" && length < MIN_SYNC_KEY_LENGTH) {
