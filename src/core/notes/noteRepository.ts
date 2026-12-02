@@ -39,10 +39,10 @@ import {
 } from "./recordDocument";
 import { replaceTemplateVariablesInBody, replaceTemplateVariablesInText, type TemplateTimeValues, type TemplateVariableValues } from "./templateVariables";
 
-// 最初の変更からこれだけ待って、その間の変更をまとめて手元に保存する。暗号化と書き込みは
-// 非同期なので、アプリを閉じる瞬間には書き切れない。打ってすぐ閉じても失うのがこの時間の分で
-// 済むよう短くしつつ、毎打鍵の暗号化は避ける。
-const PERSIST_DELAY_MILLISECONDS = 150;
+// 変更を手元に保存し始めるまでの待ち時間。暗号化と書き込みは非同期で、ページを離れる瞬間には書き切れないので、
+// 打ってすぐ閉じる・読み込み直すと、まだ保存を始めていない分は失われる。待たずに次の順番で始めて、失う時間を
+// 保存 1 回の長さ（数ミリ秒〜十数ミリ秒）にする。同じ順番の中で続いた変更（変換の確定、貼り付け）は 1 回にまとまる。
+const PERSIST_DELAY_MILLISECONDS = 0;
 // ノートブックへの所属の項目名の先頭。後ろにノートブックの ID が続き、値は入れているか（真偽値）。
 // メモは 1 つのノートブックにだけ入るが、項目はノートブックごとに分けたまま持つ（v0.8.3 までの版と同じ形）。
 // 2 台で別のノートブックへ同時に移すと 2 つが「入れている」になるので、読むときに 1 つに決める（notebookIdOf）。
@@ -123,6 +123,8 @@ export class NoteRepository {
   readonly #waitingForPushIds = new Set<string>();
   #unreadableIds: string[] = [];
   #persistTimer: ReturnType<typeof setTimeout> | null = null;
+  // 予約した保存（#runScheduledPersist）が動いている間は true。
+  #scheduledPersistRunning = false;
   // 始めたが、まだ書き終えていない書き込み（#trackWrite）。
   readonly #writesInProgress = new Set<Promise<void>>();
   #closed = false;
@@ -480,6 +482,9 @@ export class NoteRepository {
     if (ids.length > 0) {
       this.#notify("local");
     }
+    // 先に始まっていた保存（予約した保存や、ほかの flush）が書いている途中の記録は、もう #unsavedIds に無い。
+    // 順番待ちが空くのを待って、その書き込みも終わってから返す。
+    await this.#dependencies.writeQueue.run(async () => undefined);
     await Promise.allSettled(this.#writesInProgress);
   }
 
@@ -679,7 +684,7 @@ export class NoteRepository {
         return;
       }
       this.#unsavedIds.add(id);
-      this.#persistTimer ??= setTimeout(() => void this.flush(), PERSIST_DELAY_MILLISECONDS);
+      this.#schedulePersist();
       if (origin === FIELD_ORIGIN) {
         // タイトルやピン留めは、一覧やタブにすぐ出す。本文の変更は保存のときに知らせる。
         this.#notify("stored");
@@ -837,6 +842,27 @@ export class NoteRepository {
     }
     holder.cachedView ??= buildView(id, holder);
     return holder.cachedView ?? undefined;
+  }
+
+  // 保存している間に来た変更は、その保存が終わってから 1 回にまとめて保存する。まとめないと、保存に時間のかかる
+  // 大きいメモで、打った数だけ保存が順番待ちに積み上がる。
+  #schedulePersist(): void {
+    if (this.#persistTimer !== null || this.#scheduledPersistRunning) {
+      return;
+    }
+    this.#persistTimer = setTimeout(() => void this.#runScheduledPersist(), PERSIST_DELAY_MILLISECONDS);
+  }
+
+  async #runScheduledPersist(): Promise<void> {
+    this.#scheduledPersistRunning = true;
+    try {
+      await this.flush();
+    } finally {
+      this.#scheduledPersistRunning = false;
+      if (this.#unsavedIds.size > 0 && !this.#closed) {
+        this.#schedulePersist();
+      }
+    }
   }
 
   #cancelPersistTimer(): void {

@@ -44,7 +44,7 @@ async function createNotesWithoutTabs(page: Page, titles: string[], { previewTab
   }
 }
 
-// メモを開いたあとの保存（PERSIST_DELAY_MILLISECONDS は 150ms）が済むまで待つ。開いただけで書き込みが起きて
+// メモを開いたあとの保存が済むまで待つ。開いただけで書き込みが起きて
 // 普通のタブになってしまう不具合があれば、この間に出る。
 const AFTER_OPENING_WAIT_MILLISECONDS = 600;
 
