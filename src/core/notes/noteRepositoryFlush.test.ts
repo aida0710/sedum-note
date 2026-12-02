@@ -18,3 +18,22 @@ describe("保存を待つ（flush）", () => {
     await removing;
   });
 });
+
+describe("保存している途中の完全な削除", () => {
+  // 保存は、手元の記録を読む・暗号化する、の間に何度か待つ。そのどこで削除が来ても、削除したメモは戻らない。
+  it.each([0, 1, 2, 3, 4, 5, 6, 8, 10, 15, 20])("ゴミ箱へ移した保存が %i 回待ったところで完全に削除しても、メモは一覧に戻らない", async (awaitedTurns) => {
+    const { repository } = await newTestRepository();
+    const note = await repository.createNote({ title: "消すメモ" });
+    await repository.flush();
+    await repository.moveNoteToTrash(note.id);
+
+    const saving = repository.flush();
+    for (let turn = 0; turn < awaitedTurns; turn += 1) {
+      await Promise.resolve();
+    }
+    await repository.removeNotePermanently(note.id);
+    await saving;
+
+    expect(repository.note(note.id)).toBeUndefined();
+  });
+});
