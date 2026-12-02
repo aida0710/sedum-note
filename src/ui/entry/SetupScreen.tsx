@@ -17,6 +17,7 @@ import { BACKUP_FILE_EXTENSION } from "../platform/saveFile";
 import { PassphraseGenerator } from "../shared/PassphraseGenerator";
 import { ProgressStatus } from "../shared/ProgressStatus";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { SyncSetupImport } from "../sync/SyncSetupImport";
 import { SyncTargetFields } from "../sync/SyncTargetFields";
 import { useSyncTargetForm } from "../sync/useSyncTargetForm";
@@ -75,6 +76,8 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
     setInputProblem(null);
     action.clearError();
   };
+  useForgetProblemsOnEdit(() => { setInputProblem(null); action.clearError(); },
+    [passphrase, passphraseConfirm, backupFile, useSync, syncTargetForm.remoteConfig, syncTargetForm.existingSyncKey, syncTargetForm.newSyncKey]);
   const usesSync = mode === "start" && useSync;
   const joins = usesSync && syncTargetForm.checked?.inspected.state === "existing";
 
@@ -109,10 +112,7 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
 
   const actionFieldId = isPassphraseProblem(action.error) ? PASSPHRASE_FIELD_ID : null;
   useFocusOnFieldError(actionFieldId, action.error);
-  // 確認のパスフレーズの不一致は、打ち直して一致したら、送り直す前でも消す。
-  const isMismatchResolved = inputProblem?.fieldId === PASSPHRASE_CONFIRM_FIELD_ID && passphrase === passphraseConfirm;
-  const shownInputProblem = isMismatchResolved ? null : inputProblem;
-  const problem: InputProblem | null = shownInputProblem ?? (action.errorMessage === null ? null : { fieldId: actionFieldId, message: action.errorMessage });
+  const problem: InputProblem | null = inputProblem ?? (action.errorMessage === null ? null : { fieldId: actionFieldId, message: action.errorMessage });
   const problemOf = (fieldId: string) => (problem?.fieldId === fieldId ? problem.message : null);
   const formProblem = problem?.fieldId === null ? problem.message : null;
   return (

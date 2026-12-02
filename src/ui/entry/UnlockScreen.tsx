@@ -6,6 +6,7 @@ import { selectSpace, useSpaceRegistry } from "../session/spaceRegistry";
 import type { VaultSession } from "../session/useVaultSession";
 import { WipeDeviceDataButton } from "../session/WipeDeviceDataButton";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
 import { updateDevicePreferences, useDevicePreferences } from "../preferences/devicePreferences";
 import { EntryBrand } from "./EntryBrand";
@@ -18,6 +19,7 @@ export function UnlockScreen({ session, spaceId }: { session: VaultSession; spac
   const { spaces } = useSpaceRegistry();
   const [passphrase, setPassphrase] = useState("");
   const action = useAsyncAction(session.unlock);
+  useForgetProblemsOnEdit(action.clearError, [passphrase]);
   const { customCss, customCssEnabled } = useDevicePreferences();
   // パスフレーズの間違いは欄の下に出し、欄の文字を選んで打ち直せるようにする。ほかの失敗はフォームの下に出す。
   const isWrongPassphrase = action.error instanceof WrongPassphraseError;

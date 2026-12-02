@@ -9,6 +9,7 @@ import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
 import { PassphraseGenerator } from "../shared/PassphraseGenerator";
 import { ProgressStatus } from "../shared/ProgressStatus";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { FieldError, fieldErrorAttributes, useFocusOnFieldError } from "../shared/FieldError";
 
 const CURRENT_FIELD_ID = "current-passphrase";
@@ -31,6 +32,7 @@ export function PassphraseSection({ session }: { session: VaultSession }) {
   const [next, setNext] = useState("");
   const [changed, setChanged] = useState(false);
   const change = useAsyncAction(session.changePassphrase);
+  useForgetProblemsOnEdit(change.clearError, [current, next]);
   const failedFieldId = fieldOfFailure(change.error);
   useFocusOnFieldError(failedFieldId, change.error);
   const problemOf = (fieldId: string) => (failedFieldId === fieldId ? change.errorMessage : null);

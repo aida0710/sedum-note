@@ -15,6 +15,7 @@ import { CorsGuide } from "../shared/CorsGuide";
 import { formatDateTime } from "../shared/formatTime";
 import { ProgressStatus } from "../shared/ProgressStatus";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { SyncSetupExportDialog } from "../sync/SyncSetupExportDialog";
 import { SyncSetupImport } from "../sync/SyncSetupImport";
 import { SyncTargetFields } from "../sync/SyncTargetFields";
@@ -72,6 +73,7 @@ function SyncTargetEditor({ session, vault, onClose }: SyncTargetEditorProps) {
   useUnsavedSettingsDraft("syncTarget", JSON.stringify(form.remoteConfig) !== JSON.stringify(initialRemoteConfig) || form.checked !== null || passphrase !== "");
   const [problem, setProblem] = useState<string | null>(null);
   const save = useAsyncAction((input: SyncTargetConnection, { reportProgress }) => session.connectSyncTarget({ ...input, reportProgress }));
+  useForgetProblemsOnEdit(() => { setProblem(null); save.clearError(); }, [passphrase, form.remoteConfig, form.existingSyncKey, form.newSyncKey]);
   const placesNewVault = form.checked?.inspected.state === "empty";
   // 確かめた同期先が、このデバイスのメモと同じ vault のものか。
   const isOwnVault = (checked: SyncTargetCheck) => checked.inspected.state === "existing" && checked.inspected.vaultId === vault.vaultId;

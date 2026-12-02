@@ -7,6 +7,7 @@ import { translate } from "../i18n/translate";
 import type { VaultSession } from "../session/useVaultSession";
 import { ProgressStatus } from "../shared/ProgressStatus";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { chosenSyncKey, findNewSyncKeyProblem, GENERATED_SYNC_KEY, NewSyncKeyChoice } from "../sync/NewSyncKeyChoice";
 import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
 import { FieldError, fieldErrorAttributes, focusFieldWithError, useFocusOnFieldError } from "../shared/FieldError";
@@ -22,6 +23,7 @@ export function SyncKeySection({ session }: { session: VaultSession }) {
   const [replaced, setReplaced] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const replace = useAsyncAction(session.replaceSyncKey);
+  useForgetProblemsOnEdit(() => { setProblem(null); replace.clearError(); }, [passphrase, newSyncKey]);
   // パスフレーズの間違いはパスフレーズの欄の下、新しいキーの誤りはキーの欄の下、ほかの失敗はフォームの下に出す。
   const isWrongPassphrase = replace.error instanceof WrongPassphraseError;
   useFocusOnFieldError(isWrongPassphrase ? PASSPHRASE_FIELD_ID : null, replace.error);
