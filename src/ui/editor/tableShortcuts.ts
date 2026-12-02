@@ -4,6 +4,7 @@
 import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import { editorShortcutPlugin } from "./editorShortcutPlugin";
+import { addTableRow } from "./tableRowInsertion";
 
 // Ctrl+Enter は既定で改行に割り当たっているので、表の中ではこちらを先に効かせる。
 const BEFORE_DEFAULT_KEYMAPS = 1000;
@@ -15,8 +16,8 @@ export const TableShortcuts = Extension.create({
     const editor = this.editor as Editor;
     const inTable = (run: () => boolean) => () => editor.isActive("table") && run();
     return [editorShortcutPlugin({
-      addRowAfter: inTable(() => editor.commands.addRowAfter()),
-      addRowBefore: inTable(() => editor.commands.addRowBefore()),
+      addRowAfter: inTable(() => addTableRow(editor, "after")),
+      addRowBefore: inTable(() => addTableRow(editor, "before")),
       addColumnAfter: inTable(() => editor.commands.addColumnAfter()),
       addColumnBefore: inTable(() => editor.commands.addColumnBefore()),
     })];

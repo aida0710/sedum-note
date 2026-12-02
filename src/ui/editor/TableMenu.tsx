@@ -15,6 +15,7 @@ import { NEW_TABLE_SIZE } from "./slashCommands";
 import { type ColumnAlignment, columnAlignmentAtSelection, setColumnAlignment } from "./tableColumnAlignment";
 import { tableHeadersAtSelection } from "./tableHeaders";
 import { tableRowFilterKey } from "./tableRowFilter";
+import { addTableRow } from "./tableRowInsertion";
 import { canSortRows, moveRowOrColumn, sortRowsByColumn } from "./tableRowOrder";
 import { useDialogs } from "../shared/DialogProvider";
 import { ICON_SIZE } from "../shared/iconSizes";
@@ -69,8 +70,8 @@ export function TableMenu({ editor, insideTable }: TableMenuProps) {
             commands().insertTable(NEW_TABLE_SIZE).run())}
           {insideTable && (
             <div className="table-menu">
-              {item("editor.table.addRowBefore", BetweenHorizontalStart, () => commands().addRowBefore().run())}
-              {item("editor.table.addRowAfter", BetweenHorizontalEnd, () => commands().addRowAfter().run())}
+              {item("editor.table.addRowBefore", BetweenHorizontalStart, () => addTableRow(editor, "before"))}
+              {item("editor.table.addRowAfter", BetweenHorizontalEnd, () => addTableRow(editor, "after"))}
               {item("editor.table.addColumnBefore", BetweenVerticalStart, () => commands().addColumnBefore().run())}
               {item("editor.table.addColumnAfter", BetweenVerticalEnd, () => commands().addColumnAfter().run())}
               <div className="menu-separator" />

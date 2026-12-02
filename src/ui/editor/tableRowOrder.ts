@@ -1,6 +1,7 @@
 // 表の行・列の並びを変える: 1 つずつ動かす、列の値で行をソートする。どちらも表の中身を書き換える（同期される）。
 
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { TextSelection } from "@tiptap/pm/state";
 import { moveTableColumn, moveTableRow, selectedRect, TableMap } from "@tiptap/pm/tables";
 import type { Editor } from "@tiptap/react";
 
@@ -59,7 +60,7 @@ export function sortRowsByColumn(editor: Editor, direction: SortDirection): bool
   if (!editor.isActive("table")) {
     return false;
   }
-  const { table, tableStart, left: column } = selectedRect(editor.state);
+  const { table, tableStart, left: column, top: selectedRowIndex } = selectedRect(editor.state);
   if (hasMergedCells(table)) {
     return false;
   }
@@ -70,9 +71,19 @@ export function sortRowsByColumn(editor: Editor, direction: SortDirection): bool
   const cellText = (row: ProseMirrorNode) => row.child(Math.min(column, row.childCount - 1)).textContent;
   // 同じ値の行は元の順のままにする（sort は安定）。
   const sortedBodyRows = rows.slice(firstBodyRow).sort((leftRow, rightRow) => compareCellTexts(cellText(leftRow), cellText(rightRow), direction));
-  const reordered = table.type.create(table.attrs, [...rows.slice(0, firstBodyRow), ...sortedBodyRows], table.marks);
+  const reorderedRows = [...rows.slice(0, firstBodyRow), ...sortedBodyRows];
+  const reordered = table.type.create(table.attrs, reorderedRows, table.marks);
   const tablePosition = tableStart - 1;
-  editor.view.dispatch(editor.state.tr.replaceWith(tablePosition, tablePosition + table.nodeSize, reordered));
+  const transaction = editor.state.tr.replaceWith(tablePosition, tablePosition + table.nodeSize, reordered);
+  // カーソルは、ソートの前に居た行の、同じ列のセルへ戻す。戻さないと、表を入れ替えたときにカーソルが表の外へ出て、
+  // 表のボタンが消える（続けて逆順にソートできない）。
+  const selectedRow = rows[selectedRowIndex];
+  const rowAfterSort = selectedRow === undefined ? -1 : reorderedRows.indexOf(selectedRow);
+  if (rowAfterSort !== -1) {
+    const cellPosition = tableStart + TableMap.get(reordered).positionAt(rowAfterSort, column, reordered);
+    transaction.setSelection(TextSelection.near(transaction.doc.resolve(cellPosition + 1)));
+  }
+  editor.view.dispatch(transaction);
   return true;
 }
 

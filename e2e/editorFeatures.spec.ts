@@ -638,9 +638,25 @@ test("表の行を、列に含まれる言葉でフィルターできる。隠�
   await expect(page.locator(".ProseMirror tr")).toHaveCount(4);
   await expect(page.locator(".ProseMirror table.rows-filtered, .ProseMirror .rows-filtered")).toHaveCount(1);
 
+  // フィルターをかけたまま足した行は、書いている間は隠れない。
   await page.locator(".ProseMirror td", { hasText: "ノート" }).click();
+  await chooseTableAction(page, "下に行を追加");
+  await expect(page.locator(".ProseMirror tr:visible")).toHaveCount(3);
+  await page.keyboard.type("ノリ");
+  await expect(page.locator(".ProseMirror tr:visible")).toHaveText([/品目/, /ノート/, /ノリ/]);
+
   await chooseTableAction(page, "フィルターを解除");
-  await expect(page.locator(".ProseMirror tr:visible")).toHaveCount(4);
+  await expect(page.locator(".ProseMirror tr:visible")).toHaveCount(5);
+});
+
+test("列でソートしたあとも、カーソルは表の中に残り、続けて逆の順にソートできる", async ({ page }) => {
+  await startLocalVault(page);
+  await newNote(page, "続けてソート");
+  await pasteTable(page, PRICE_TABLE);
+  await page.locator(".ProseMirror td", { hasText: "800" }).click();
+  await chooseTableAction(page, "この列で昇順にソート");
+  await chooseTableAction(page, "この列で降順にソート");
+  expect(await tableShape(page)).toEqual([["品目", "金額"], ["ノート", "1200"], ["ペン", "800"], ["紙", "50"]]);
 });
 
 test("子の項目を持つ箇条書きと、見出しを折りたためる。折りたたんでも中身は消えず、開くと戻る", async ({ page }) => {
