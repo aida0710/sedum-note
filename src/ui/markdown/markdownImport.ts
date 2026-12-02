@@ -6,6 +6,7 @@ import type { NoteRepository } from "../../core/notes/noteRepository";
 import type { ReportProgress } from "../../core/progress/taskProgress";
 import { MAX_ATTACHMENT_BYTES } from "../editor/attachFiles";
 import { translate } from "../i18n/translate";
+import { decodeImportedText } from "./importedTextEncoding";
 import { UserFacingError } from "../i18n/userFacingError";
 import { formatByteSize } from "../shared/formatByteSize";
 import { splitFrontMatter } from "./frontMatter";
@@ -88,7 +89,6 @@ class MarkdownNoteImporter {
   readonly #sourcesByPath: Map<string, ImportSourceFile>;
   readonly #storedAttachments = new Map<string, ImportedAttachment>();
   readonly #notebooks: NotebooksByPath;
-  readonly #textDecoder = new TextDecoder();
 
   constructor(repository: NoteRepository, sources: ImportSourceFile[]) {
     this.#repository = repository;
@@ -100,7 +100,7 @@ class MarkdownNoteImporter {
     const repository = this.#repository;
     const segments = source.path.split("/");
     const fileName = segments.pop() ?? source.path;
-    const { frontMatter, markdown } = splitFrontMatter(this.#textDecoder.decode(source.bytes));
+    const { frontMatter, markdown } = splitFrontMatter(decodeImportedText(source.bytes));
     // zip の中のパスが「/」で始まる・「..」を含むときに、名前が空や「..」のノートブックを作らない。
     const notebookId = await this.#notebooks.ensure(segments.filter((segment) => !NON_FOLDER_SEGMENTS.includes(segment)));
     const note = await repository.createNote({
