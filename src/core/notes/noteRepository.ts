@@ -117,6 +117,8 @@ export class NoteRepository {
   readonly #changes = new RepositoryChangeNotifier();
   // このデバイスで変えて、まだ手元に保存していない記録。
   readonly #unsavedIds = new Set<string>();
+  // 削除の印を手元に書いている途中の記録（#writeRemovedRecord）。
+  readonly #removalsBeingWritten = new Set<string>();
   // 手元に保存して、まだ同期先へ送っていない記録。
   readonly #waitingForPushIds = new Set<string>();
   #unreadableIds: string[] = [];
@@ -628,6 +630,11 @@ export class NoteRepository {
   // 手元の保存にある中身を、開いている文書に取り込む。writeQueue の中から呼ぶ。開けない中身は取り込まない。
   // 相手のウィンドウが記録を完全に削除していたら、このウィンドウでも削除にして false を返す（まだ保存していない編集は捨てる）。
   async #mergeStoredEntry(stored: LocalRecordEntry): Promise<boolean> {
+    // このウィンドウが削除の印を書いている途中なら、手元の保存にあるのは削除の前の中身。取り込むと、削除した記録が
+    // 開いている記録に戻る（保存の途中や、ほかのウィンドウの書き込みの知らせと、完全な削除が重なったとき）。
+    if (this.#removalsBeingWritten.has(stored.id)) {
+      return false;
+    }
     const holder = this.#holders.get(stored.id);
     if (holder?.state === "live" && holder.lastStoredSealed !== null && sameBytes(holder.lastStoredSealed, stored.sealed)) {
       return true;
@@ -736,13 +743,18 @@ export class NoteRepository {
     const payload: RecordPayload = { kind: "removed", removedAt: this.#now().toISOString(), attachmentIds };
     this.#unsavedIds.delete(id);
     this.#hold(id, payload);
-    const sealed = await sealRecordPayload(this.#dependencies.masterKey, id, payload);
-    await this.#dependencies.writeQueue.run(async () => {
-      const current = await this.#dependencies.localStore.getRecordEntry(id);
-      await this.#putEntry({ id, sealed, remoteEtag: current?.remoteEtag ?? null, waitingForPush: true });
-      await this.#deleteLocalBlobs(attachmentIds);
-      await this.#versionHistory.forget(id);
-    });
+    this.#removalsBeingWritten.add(id);
+    try {
+      const sealed = await sealRecordPayload(this.#dependencies.masterKey, id, payload);
+      await this.#dependencies.writeQueue.run(async () => {
+        const current = await this.#dependencies.localStore.getRecordEntry(id);
+        await this.#putEntry({ id, sealed, remoteEtag: current?.remoteEtag ?? null, waitingForPush: true });
+        await this.#deleteLocalBlobs(attachmentIds);
+        await this.#versionHistory.forget(id);
+      });
+    } finally {
+      this.#removalsBeingWritten.delete(id);
+    }
     this.#notify("local");
   }
 
