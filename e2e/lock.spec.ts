@@ -34,7 +34,10 @@ test("ロックの直前に出ていた「元に戻す」の知らせは、ロ�
 
 test("ロックの解除で間違えたあと、パスフレーズを打ち直し始めると、誤りの表示が消える", async ({ page }) => {
   await startLocalVault(page);
+  // ショートカットが届くよう、メモを開いて本文にフォーカスを置いてからロックする。
+  await createNoteOnDesktop(page, "ロックの前のメモ");
   await page.keyboard.press("Control+l");
+  await expect(page.getByRole("heading", { name: "ロックを解除" })).toBeVisible();
   await page.getByLabel("パスフレーズ", { exact: true }).fill("a wrong passphrase");
   await page.getByRole("button", { name: "解除" }).click();
   await expect(page.getByRole("alert")).toHaveText("パスフレーズが正しくありません。");
