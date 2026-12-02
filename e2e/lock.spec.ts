@@ -55,3 +55,20 @@ test("パスフレーズの変更で今のパスフレーズを間違えたあ�
   await page.getByLabel("現在のパスフレーズ").fill("c");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("打ってから 0.1 秒で読み込み直しても、打った字が残っている", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "読み込み直す前のメモ");
+  await page.keyboard.type("先に打った文");
+  await expect(page.locator(".ProseMirror")).toContainText("先に打った文");
+  // 最後の 1 字が本文に入った同じ場で時間を測り始める（試験とブラウザの往復の時間を入れない）。
+  await page.evaluate(() => {
+    document.querySelector(".ProseMirror")?.addEventListener("input", () => setTimeout(() => location.reload(), 100), { once: true });
+  });
+  await page.keyboard.type("Z");
+  await page.waitForLoadState("load");
+
+  await page.getByLabel("パスフレーズ", { exact: true }).fill(PASSPHRASE);
+  await page.getByLabel("パスフレーズ", { exact: true }).press("Enter");
+  await expect(page.locator(".ProseMirror")).toContainText("先に打った文Z");
+});

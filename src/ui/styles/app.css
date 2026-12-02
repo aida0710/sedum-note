@@ -692,7 +692,9 @@ svg.lucide { stroke-width: 1.75; }
 /* Tiptap の本文 */
 /* 本文の文字。日本語の長い文を読みやすいよう、行の間と字の間を少し広げる（書く画面の案 B、2026-11-13）。 */
 /* 大きさ・字の間・行の間は、設定の「表示」で変えられる（preferences/editorTypography.ts。値は theme/applyAppearance.ts が入れる）。 */
-.ProseMirror { outline: 0; font-size: var(--editor-font-size); line-height: var(--editor-line-height, 1.85); letter-spacing: var(--editor-letter-spacing, .02em); min-height: 240px; }
+/* 本文の最小の高さは、窓の高さの 2 割まで。固定の 240px だと、窓が低いとき（表示の倍率 150% など）に、.document の下の余白
+   （窓の高さの 3 割）と合わせて枠を越え、1 行のメモでも縦のスクロールバーが出る。 */
+.ProseMirror { outline: 0; font-size: var(--editor-font-size); line-height: var(--editor-line-height, 1.85); letter-spacing: var(--editor-letter-spacing, .02em); min-height: min(240px, 20vh); }
 /* 段落と段落の間を少しあける（1 行ずつ書いたメモが詰まって見えないように）。 */
 /* ブロックの上下の間は 2 段にそろえる（本文の文字の大きさに比例させる）。
      狭い間: 段落どうしと、箇条書きの前後。

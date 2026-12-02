@@ -17,6 +17,7 @@ import { isBlockId } from "../../core/notes/bodyBlocks";
 import { withBlockIdMarks, withImportedBlockIds } from "./blockIdMarks";
 import { documentSchema } from "../editor/documentSchema";
 import { documentExtensions } from "../editor/editorExtensions";
+import { splitMarkdownAtBlockBoundaries } from "./markdownChunks";
 import { decodeMarkdownPath } from "./markdownFileNames";
 import { withoutMergedCells } from "./unmergedTable";
 import { calloutFromBlockquote } from "../editor/calloutNode";
@@ -153,9 +154,15 @@ export type MarkdownImportContext = {
 // drop は捨てる（今ある本文に足すとき。同じ ID のブロックを増やさない）。
 export type ImportedBlockIds = "keep" | "drop";
 
+// 長い Markdown は区切って解析し、ブロックをつなげる（markdownChunks.ts）。
+function parsedMarkdownDocument(markdown: string): JSONContent {
+  const chunks = splitMarkdownAtBlockBoundaries(markdown);
+  return chunks.length === 1 ? markdownManager().parse(markdown) : { type: "doc", content: chunks.flatMap((chunk) => markdownManager().parse(chunk).content ?? []) };
+}
+
 // Markdown を、本文に入れられるブロックの並びにする。
 export async function markdownToBodyBlocks(markdown: string, context: MarkdownImportContext, blockIds: ImportedBlockIds): Promise<JSONContent[]> {
-  const imported = await replaceImportedNodes(withImportedFootnoteTexts(markdownManager().parse(markdown)), context);
+  const imported = await replaceImportedNodes(withImportedFootnoteTexts(parsedMarkdownDocument(markdown)), context);
   const parsed = withImportedBlockIds(imported, blockIds === "keep");
   // コードの囲みのうち、言語がこのアプリのもの（クエリ、手書き）は、そのブロックにする。当たらなければコードのまま返る。
   return mapNodes(parsed, (node) => [node.type === "blockquote" ? calloutFromBlockquote(node) : node.type === "codeBlock" ? drawingFromCodeBlock(noteQueryFromCodeBlock(node)) : node]).content ?? [];

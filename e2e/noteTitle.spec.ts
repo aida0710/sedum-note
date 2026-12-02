@@ -168,3 +168,20 @@ test("題の欄で打ちかけの文字は、ほかのタブで題が変わっ�
   await expect(savedTitleInSidebar(secondTab, "別の題")).toBeVisible();
   await expect(titleInput(secondTab)).toHaveValue("元の題に足す");
 });
+
+test("窓が低くても、1 行だけのメモの本文に縦のスクロールバーは出ず、本文の下の空いた所を押すと本文にカーソルが入る", async ({ page }) => {
+  // 表示の倍率が 150% の 1920x1080 の画面で開いた窓の大きさ。
+  await page.setViewportSize({ width: 1268, height: 635 });
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "短いメモ");
+  await page.keyboard.type("1 行だけ");
+
+  const frame = page.locator(".document-scroll");
+  expect(await frame.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+
+  await page.getByPlaceholder("タイトル").click();
+  const box = (await frame.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20);
+  await page.keyboard.type("の続き");
+  await expect(page.locator(".ProseMirror")).toContainText("1 行だけの続き");
+});
