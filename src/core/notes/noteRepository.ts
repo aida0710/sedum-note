@@ -395,6 +395,22 @@ export class NoteRepository {
     }
   }
 
+  // 記録の無いノートブックを指しているメモを「未指定」へ、ノートブックを一番上の階層へ移す。移した数を返す。
+  // 壊れたバックアップから開けるものだけを戻したときに、ノートブックの記録が欠けていることがある。
+  // 移さないと、メモは「すべてのメモ」にだけ出て、どのノートブックにも「未指定」にも出ない。
+  async releaseRecordsFromMissingNotebooks(): Promise<number> {
+    const notebookIds = new Set(this.notebooks().map((notebook) => notebook.id));
+    const strandedNotes = this.notes().filter((note) => note.content.notebookId !== null && !notebookIds.has(note.content.notebookId));
+    const strandedNotebooks = this.notebooks().filter((notebook) => notebook.content.parentId !== null && !notebookIds.has(notebook.content.parentId));
+    for (const note of strandedNotes) {
+      await this.updateNote(note.id, { notebookId: null });
+    }
+    for (const notebook of strandedNotebooks) {
+      await this.updateNotebook(notebook.id, { parentId: null });
+    }
+    return strandedNotes.length + strandedNotebooks.length;
+  }
+
   #moveNotesOutOfNotebook(notebookId: string, destinationId: string | null): void {
     for (const note of this.notes().filter((candidate) => candidate.content.notebookId === notebookId)) {
       this.#writeNoteChanges(this.#liveDocument(note.id, "note"), { notebookId: destinationId });

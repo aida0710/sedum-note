@@ -964,7 +964,8 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .attachment-image { border-radius: var(--radius-control); overflow: hidden; position: relative; background: var(--tag); min-height: 60px; }
 .attachment-image img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .attachment-image .file-name { position: absolute; left: 10px; bottom: 8px; color: var(--caption-text); font-size: var(--font-size-caption); background: var(--caption-background); padding: 2px 6px; border-radius: var(--radius-inline); }
-.attachment-image .placeholder { padding: 20px; color: var(--muted); text-align: center; }
+/* 下は、左下に重ねる名前のラベル（.file-name）の分だけ空ける。空けないと、読めなかったときの案内の文にラベルが重なる。 */
+.attachment-image .placeholder { padding: 20px 20px 40px; color: var(--muted); text-align: center; }
 .attachment-file { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 8px 8px 12px; background: var(--canvas); }
 .attachment-file-icon { color: var(--muted); flex: none; }
 .attachment-file-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

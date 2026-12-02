@@ -2,6 +2,7 @@
 // 同期を使うときは、同期先を確かめた結果で、新しく作るか、既存のメモに参加するかが決まる。
 
 import { useRef, useState } from "react";
+import { DamagedBackupError } from "../../core/backup/backupFile";
 import { MIN_PASSPHRASE_LENGTH } from "../../core/crypto/passphraseKey";
 import { WeakPassphraseError, WrongPassphraseError } from "../../core/vault/vaultDocument";
 import type { SyncTargetChoice } from "../../core/vault/vaultSession";
@@ -40,7 +41,7 @@ function isPassphraseProblem(error: unknown): boolean {
 
 type SetupInput =
   | { mode: "start"; passphrase: string; syncTarget: SyncTargetChoice | null }
-  | { mode: "restore"; passphrase: string; backupFile: File };
+  | { mode: "restore"; passphrase: string; backupFile: File; skipsUnreadableEntries: boolean };
 
 export function SetupScreen({ session, spaceId }: { session: VaultSession; spaceId: string }) {
   // 足したスペースの最初の設定か。パスフレーズは、ほかのスペースと同じものを入れる（確認の欄と、生成は出さない）。
@@ -61,7 +62,9 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
   const backupFileInput = useRef<HTMLInputElement>(null);
   const action = useAsyncAction(async (input: SetupInput, { reportProgress }) => {
     if (input.mode === "restore") {
-      await session.restoreBackup({ file: new Uint8Array(await input.backupFile.arrayBuffer()), passphrase: input.passphrase, reportProgress });
+      await session.restoreBackup({
+        file: new Uint8Array(await input.backupFile.arrayBuffer()), passphrase: input.passphrase, skipsUnreadableEntries: input.skipsUnreadableEntries, reportProgress,
+      });
     } else {
       await session.startVault({ passphrase: input.passphrase, syncTarget: input.syncTarget });
     }
@@ -84,7 +87,7 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
         focusFieldWithError(BACKUP_FILE_FIELD_ID);
         return;
       }
-      void action.run({ mode, passphrase, backupFile });
+      void action.run({ mode, passphrase, backupFile, skipsUnreadableEntries: false });
       return;
     }
     if (addedSpace === null && passphrase !== passphraseConfirm) {
@@ -172,6 +175,14 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
         {usesSync && <SyncSetupImport form={syncTargetForm} />}
         {usesSync && <SyncTargetFields form={syncTargetForm} />}
         {formProblem && <div className="form-error" role="alert">{formProblem}</div>}
+        {/* 開けないものがあるバックアップは、件数を見せてから、開けるものだけを戻すかを選んでもらう。 */}
+        {mode === "restore" && backupFile !== null && action.error instanceof DamagedBackupError && !action.busy && (
+          <div className="form-actions">
+            <button type="button" className="secondary-button" onClick={() => void action.run({ mode, passphrase, backupFile, skipsUnreadableEntries: true })}>
+              {translate("setup.restoreReadableEntries")}
+            </button>
+          </div>
+        )}
         <div className="form-actions">
           {action.busy && (mode === "restore"
             ? <ProgressStatus label={translate("setup.restoring")} progress={action.progress} />

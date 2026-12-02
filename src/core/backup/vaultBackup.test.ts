@@ -8,7 +8,7 @@ import { MemoryObjectStore } from "../remote/memoryObjectStore";
 import { WrongPassphraseError } from "../vault/vaultDocument";
 import { readVaultState, unlockLocalVault, type VaultSessionEnvironment } from "../vault/vaultSession";
 import { connectSyncedRemote, createLocalVault, joinSyncedVault, TEST_KDF_COST } from "../vault/vaultTestDevices";
-import { InvalidBackupError } from "./backupFile";
+import { DamagedBackupError, InvalidBackupError } from "./backupFile";
 import { exportBackup, restoreBackup } from "./vaultBackup";
 
 const PASSPHRASE = "correct horse battery";
@@ -115,6 +115,43 @@ describe("バックアップ", () => {
       await expect(restoreBackup({ localStore: target.localStore, file: damaged, passphrase: PASSPHRASE }), `offset ${offset}`).rejects.toBeInstanceOf(InvalidBackupError);
       expect(await readVaultState(target.localStore)).toBe("absent");
     }
+  });
+
+  it("開けないものがあるバックアップは、件数を付けて断る。読めるものだけ戻すと、添付の欠けたメモも残りのメモも戻る", async () => {
+    const { backup, note } = await deviceWithNoteAndFile();
+    const damaged = joinParts(backup.parts);
+    // 最後の部品（添付）の末尾を変える。
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 0x01;
+    const target = environment();
+    const refusal = await restoreBackup({ localStore: target.localStore, file: damaged, passphrase: PASSPHRASE }).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(DamagedBackupError);
+    expect(refusal).toMatchObject({ unreadableEntryCount: 1, entryCount: backup.parts.length - 2 });
+
+    expect(await restoreBackup({ localStore: target.localStore, file: damaged, passphrase: PASSPHRASE, skipsUnreadableEntries: true })).toEqual({ skippedEntryCount: 1 });
+    const restored = await unlockLocalVault(target, PASSPHRASE);
+    expect(restored.repository.note(note.id)?.content.title).toBe("議事録");
+    expect(restored.repository.notebooks().map((item) => item.content.name)).toEqual(["仕事"]);
+  });
+
+  it("ノートブックの記録が欠けたまま戻したメモは、「未指定」へ移せる", async () => {
+    const source = environment();
+    const vault = await createLocalVault(source, PASSPHRASE);
+    const parent = await vault.repository.createNotebook("仕事");
+    const child = await vault.repository.createNotebook("議事録", parent.id);
+    const note = await vault.repository.createNote({ title: "週次", notebookId: parent.id });
+    const backup = await exportBackup({ localStore: source.localStore, repository: vault.repository, now: new Date() });
+    const [prefix, header, ...sealedEntries] = backup.parts as [Uint8Array, Uint8Array, ...Uint8Array[]];
+    const entryIds = (JSON.parse(new TextDecoder().decode(header)) as { entries: Array<{ id: string }> }).entries.map((entry) => entry.id);
+    // 親のノートブックの記録だけを壊す。
+    const parentPart = sealedEntries[entryIds.indexOf(parent.id)]!;
+    parentPart[parentPart.length - 1] = parentPart[parentPart.length - 1]! ^ 0x01;
+
+    const target = environment();
+    await restoreBackup({ localStore: target.localStore, file: joinParts([prefix, header, ...sealedEntries]), passphrase: PASSPHRASE, skipsUnreadableEntries: true });
+    const restored = await unlockLocalVault(target, PASSPHRASE);
+    expect(await restored.repository.releaseRecordsFromMissingNotebooks()).toBe(2);
+    expect(restored.repository.note(note.id)?.content.notebookId).toBeNull();
+    expect(restored.repository.notebooks().find((item) => item.id === child.id)?.content.parentId).toBeNull();
   });
 
   it("戻したあとで同期先を足すと、戻したメモと添付がほかのデバイスに届く", async () => {

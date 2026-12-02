@@ -4,6 +4,9 @@ import { expect, type Page, test } from "@playwright/test";
 import { PAGE_ORIGIN } from "./devServer";
 import { createNoteButton, insertFromSlashMenu, openSettingsPage } from "./devices";
 
+// 1x1 の PNG。
+const ONE_PIXEL_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
 const PASSPHRASE = "correct horse battery";
 
 async function startLocalVault(page: Page): Promise<void> {
@@ -268,6 +271,40 @@ test("脚注のあるメモを HTML で書き出すと、本文に番号の印�
   const html = await readFile(await (await download).path(), "utf8");
   expect(html).toContain("本文<sup>[1]</sup>");
   expect(html).toContain("<ol><li>補足 &lt;1&gt;</li></ol>");
+});
+
+test("添付が壊れたバックアップは、読めない件数を出して断る。「読めるものだけ復元」を押すと、メモは戻り、添付は届いていない扱いになる", async ({ browser }) => {
+  const source = await (await browser.newContext({ viewport: { width: 1280, height: 820 } })).newPage();
+  await startLocalVault(source);
+  await source.getByPlaceholder("タイトル").fill("壊れたバックアップのメモ");
+  await source.getByPlaceholder("タイトル").press("Enter");
+  await source.keyboard.type("残る本文");
+  await source.locator('input[type="file"][accept^="image"]').first().setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(ONE_PIXEL_PNG_BASE64, "base64") });
+  await expect(source.locator(".attachment-image img")).toBeVisible();
+  await openSettingsPage(source, "データ");
+  const download = source.waitForEvent("download");
+  await source.getByRole("button", { name: "バックアップをエクスポート" }).click();
+  // 添付はファイルの最後に並ぶので、末尾の 1 バイトを変える。
+  const damaged = await readFile(await (await download).path());
+  damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 0x01;
+
+  const target = await (await browser.newContext({ viewport: { width: 1280, height: 820 } })).newPage();
+  await target.goto("/");
+  await target.getByRole("tab", { name: "バックアップから復元" }).click();
+  const fileChooser = target.waitForEvent("filechooser");
+  await target.getByRole("button", { name: "ファイルを選択" }).click();
+  await (await fileChooser).setFiles({ name: "damaged.sedumbackup", mimeType: "application/octet-stream", buffer: damaged });
+  await target.getByLabel("パスフレーズ", { exact: true }).fill(PASSPHRASE);
+  await target.getByRole("button", { name: "復元", exact: true }).click();
+  await expect(target.getByRole("alert")).toContainText("読めないデータが1件あります（全2件）");
+
+  await target.getByRole("button", { name: "読めるものだけ復元" }).click();
+  await target.getByRole("button", { name: /壊れたバックアップのメモ/ }).first().click();
+  await expect(target.locator(".ProseMirror")).toContainText("残る本文");
+  // 名前のラベルは、案内の文に重ならない。
+  const message = (await target.locator(".attachment-image .attachment-unavailable span").first().boundingBox())!;
+  const label = (await target.locator(".attachment-image .file-name").boundingBox())!;
+  expect(label.y).toBeGreaterThanOrEqual(message.y + message.height);
 });
 
 test("最初の画面で確認のパスフレーズの不一致を出したあと、打ち直して一致させると、送り直す前に誤りは消える", async ({ page }) => {
