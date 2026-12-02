@@ -164,3 +164,17 @@ test("このデバイスのデータを消すと、全部のスペースが消�
   const databaseNames = await page.evaluate(async () => (await indexedDB.databases()).map((database) => database.name));
   expect(databaseNames.filter((name) => name?.startsWith("sedum-note:space:"))).toEqual([]);
 });
+
+test("名前が空のスペースと、ほかのスペースと同じ名前のスペースは追加できず、理由が欄の下に出る", async ({ page }) => {
+  await startLocalVault(page);
+  await openSettingsPage(page, "一般");
+  await page.getByRole("button", { name: "スペースを追加" }).click();
+  const prompt = page.getByRole("dialog", { name: "スペースを追加" });
+  const nameInput = prompt.getByRole("textbox", { name: "スペースの名前" });
+  await prompt.getByRole("button", { name: "追加" }).click();
+  await expect(prompt.getByRole("alert")).toHaveText("スペースの名前を入力してください。");
+  await nameInput.fill("最初のスペース");
+  await expect(prompt.getByRole("alert")).toHaveCount(0);
+  await prompt.getByRole("button", { name: "追加" }).click();
+  await expect(prompt.getByRole("alert")).toHaveText("同じ名前のスペースがあります。別の名前にしてください。");
+});

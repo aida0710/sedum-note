@@ -34,6 +34,11 @@ describe("vaultDocument", () => {
     await expect(createVault("short", TEST_COST)).rejects.toBeInstanceOf(WeakPassphraseError);
   });
 
+  it("空白だけのパスフレーズでは、長さが足りていても作れない", async () => {
+    await expect(createVault(" ".repeat(12), TEST_COST)).rejects.toBeInstanceOf(WeakPassphraseError);
+    await expect(createVault("　".repeat(12), TEST_COST)).rejects.toBeInstanceOf(WeakPassphraseError);
+  });
+
   it("パスフレーズを変えても、前に暗号化したものを新しいパスフレーズで開ける", async () => {
     const { document, masterKey } = await createVault("correct horse battery", TEST_COST);
     const sealed = await seal(masterKey, new Uint8Array([9]), "x");

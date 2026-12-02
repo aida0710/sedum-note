@@ -114,7 +114,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "remote.problem.credentials_missing": "Enter the access key ID and the secret access key.",
 
   "error.wrongPassphrase": "The passphrase is incorrect.",
-  "error.weakPassphrase": "Use a passphrase of at least {minimum} characters.",
+  "error.weakPassphrase": "Use a passphrase of at least {minimum} characters (it cannot be only spaces).",
   "error.wrongSyncKey": "The encryption key is incorrect.",
   "error.weakSyncKey": "The encryption key must be at least {minimum} characters.",
   "error.syncTargetChanged": "The sync location changed after it was checked. Press “Check connection” again.",
@@ -698,6 +698,8 @@ export const englishMessages: Record<MessageKey, string> = {
   "space.switchFrom": "Switch space (current: {name})",
   "space.add": "Add space",
   "space.namePrompt": "Name of the space",
+  "space.nameMissing": "Enter a name for the space.",
+  "space.nameTaken": "A space with this name already exists. Choose another name.",
   "space.removeConfirm": "The space “{name}” will be removed from this device. Notes in the sync location are kept, but changes not yet sent are lost. Enter the passphrase to remove it.",
   "space.setupTitle": "Start the space “{name}”",
   "space.setupDescription": "A new space has none of the notes in the other spaces. To sync it, enter the sync location for this space.",

@@ -3,13 +3,18 @@
 
 import { createContext, type KeyboardEvent, type ReactNode, useCallback, useContext, useId, useMemo, useState } from "react";
 import { translate } from "../i18n/translate";
+import { FieldError, fieldErrorAttributes } from "./FieldError";
 import { ModalDialog } from "./ModalDialog";
 import { preventSubmitByImeKey } from "./imeKeyEvent";
 
 type ConfirmRequest = {
   kind: "confirm"; title: string | undefined; message: string; confirmLabel: string; cancelLabel: string; danger: boolean; resolve: (accepted: boolean) => void;
 };
-type PromptRequest = { kind: "prompt"; title: string; message: string; initialValue: string; confirmLabel: string; resolve: (value: string | null) => void };
+type PromptRequest = {
+  kind: "prompt"; title: string; message: string; initialValue: string; confirmLabel: string;
+  findProblem: ((value: string) => string | null) | null;
+  resolve: (value: string | null) => void;
+};
 type DialogRequest = ConfirmRequest | PromptRequest;
 
 export type Dialogs = {
@@ -17,7 +22,8 @@ export type Dialogs = {
   confirm: (input: { title?: string; message: string; confirmLabel: string; cancelLabel?: string; danger?: boolean }) => Promise<boolean>;
   // title は、何のための入力かの見出し（「ノートブックを追加」など）。message は、入力欄のラベル（「ノートブックの名前」など）。
   // confirmLabel は、決めるボタンの名前（「追加」「設定」など、何を行うかを言う言葉）。
-  prompt: (input: { title: string; message: string; confirmLabel: string; initialValue?: string }) => Promise<string | null>;
+  // findProblem が文を返す入力では決めず、その文を欄の下に出す（空の名前、もうある名前など）。
+  prompt: (input: { title: string; message: string; confirmLabel: string; initialValue?: string; findProblem?: (value: string) => string | null }) => Promise<string | null>;
 };
 
 const DialogContext = createContext<Dialogs | null>(null);
@@ -38,7 +44,9 @@ export function DialogProvider({ children }: { children: ReactNode }) {
     [],
   );
   const prompt = useCallback<Dialogs["prompt"]>(
-    ({ title, message, confirmLabel, initialValue = "" }) => new Promise((resolve) => setRequest({ kind: "prompt", title, message, initialValue, confirmLabel, resolve })),
+    ({ title, message, confirmLabel, initialValue = "", findProblem }) => new Promise((resolve) => {
+      setRequest({ kind: "prompt", title, message, initialValue, confirmLabel, findProblem: findProblem ?? null, resolve });
+    }),
     [],
   );
   // 同じ入れ物を渡し続ける。開くたびに新しい入れ物にすると、useDialogs を使う部品（左の列のメモの行など）が全部描き直される。
@@ -54,10 +62,16 @@ export function DialogProvider({ children }: { children: ReactNode }) {
 function DialogView({ request, onDone }: { request: DialogRequest; onDone: () => void }) {
   const [value, setValue] = useState(request.kind === "prompt" ? request.initialValue : "");
   const inputId = useId();
+  const [problem, setProblem] = useState<string | null>(null);
   const finish = (accepted: boolean) => {
     if (request.kind === "confirm") {
       request.resolve(accepted);
     } else {
+      const foundProblem = accepted ? request.findProblem?.(value) ?? null : null;
+      if (foundProblem !== null) {
+        setProblem(foundProblem);
+        return;
+      }
       request.resolve(accepted ? value : null);
     }
     onDone();
@@ -79,7 +93,9 @@ function DialogView({ request, onDone }: { request: DialogRequest; onDone: () =>
         {request.kind === "prompt" ? (
           <div className="field">
             <label htmlFor={inputId}>{request.message}</label>
-            <input id={inputId} className="dialog-input" autoFocus value={value} onChange={(event) => setValue(event.target.value)} spellCheck={false} />
+            <input id={inputId} className="dialog-input" autoFocus value={value} spellCheck={false} {...fieldErrorAttributes(inputId, problem)}
+              onChange={(event) => { setValue(event.target.value); setProblem(null); }} />
+            <FieldError fieldId={inputId} message={problem} />
           </div>
         ) : <p>{request.message}</p>}
         <div className="form-actions">

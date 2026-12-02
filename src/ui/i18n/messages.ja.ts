@@ -112,7 +112,7 @@ export const japaneseMessages = {
   "remote.problem.credentials_missing": "アクセスキーIDとシークレットアクセスキーを入力してください。",
 
   "error.wrongPassphrase": "パスフレーズが正しくありません。",
-  "error.weakPassphrase": "パスフレーズは{minimum}文字以上にしてください。",
+  "error.weakPassphrase": "パスフレーズは{minimum}文字以上にしてください（空白だけのパスフレーズは使えません）。",
   "error.wrongSyncKey": "暗号化キーが正しくありません。",
   "error.weakSyncKey": "暗号化キーは{minimum}文字以上にしてください。",
   "error.syncTargetChanged": "確認したあとに同期先が変わりました。もう一度「接続を確認」を押してください。",
@@ -696,6 +696,8 @@ export const japaneseMessages = {
   "space.switchFrom": "スペースを切り替え（現在: {name}）",
   "space.add": "スペースを追加",
   "space.namePrompt": "スペースの名前",
+  "space.nameMissing": "スペースの名前を入力してください。",
+  "space.nameTaken": "同じ名前のスペースがあります。別の名前にしてください。",
   "space.removeConfirm": "スペース「{name}」をこのデバイスから削除します。同期先のメモは削除されませんが、まだ送信していない変更は失われます。削除するには、パスフレーズを入力してください。",
   "space.setupTitle": "スペース「{name}」を始める",
   "space.setupDescription": "新しいスペースには、ほかのスペースのメモは含まれません。同期する場合は、このスペースの同期先を入力します。",
