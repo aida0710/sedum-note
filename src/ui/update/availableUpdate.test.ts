@@ -77,11 +77,12 @@ describe("新しいバージョンがあるかを確かめる", () => {
     expect(await checkForUpdate()).toEqual({ kind: "upToDate" });
   });
 
-  it("GitHub に聞けなくても、プラグインが新しいものは無いと答えていれば、最新と答える", async () => {
+  it("プラグインが新しいものは無いと答えたら、最新と答え、GitHub の一覧には聞かない", async () => {
     pluginFindsNothing();
-    answerLatestRelease(null);
+    const fetch = answerLatestRelease(null);
 
     expect(await checkForUpdate()).toEqual({ kind: "upToDate" });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("プラグインも GitHub も答えなければ、最新とは言わずに、確かめられなかったと答える", async () => {

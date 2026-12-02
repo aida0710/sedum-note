@@ -40,12 +40,12 @@ const FAILED: UpdateCheckResult = { kind: "failed" };
 
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const selfUpdate = isRunningInTauri() ? await checkSelfUpdate() : null;
-  if (selfUpdate?.kind === "available") {
+  // 更新のプラグインが答えたら（新しいものがある・無い）、それを使う。プラグインは、リリースに置いた latest.json を読むので、
+  // GitHub の API にも聞くと、同じことを 2 回聞くことになる。API は 1 時間あたりの回数が少なく、越えると 403 を返す。
+  if (selfUpdate !== null && selfUpdate.kind !== "failed") {
     return selfUpdate;
   }
-  const latestRelease = await checkLatestRelease();
-  // GitHub に聞けなくても、更新のプラグインが新しいものは無いと答えていれば、最新とみなす。
-  return latestRelease.kind === "failed" && selfUpdate?.kind === "upToDate" ? selfUpdate : latestRelease;
+  return checkLatestRelease();
 }
 
 // 更新のプラグインが無い（Android）・この入れ方の更新が置かれていない・回線が無いときは failed。
