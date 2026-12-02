@@ -1,7 +1,7 @@
 // 1 件のメモの編集画面。タイトル・タグとノートブックの表示・本文を並べ、ツールバーやメニューから開く部品
 // （添付、メモの中の検索、目次、履歴、リンク先の選択、「/」の候補）をつなぐ。それぞれの中身は別のファイルにある。
 
-import { type Editor, EditorContent, type JSONContent, useEditor } from "@tiptap/react";
+import { type Editor, EditorContent, type JSONContent } from "@tiptap/react";
 import { Selection } from "@tiptap/pm/state";
 import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import { AlarmClock, ChevronLeft, ListTree, MoreHorizontal, Star } from "lucide-react";
@@ -69,6 +69,7 @@ import { WebLinkPopover } from "./WebLinkPopover";
 import { placeCursorFromBlankArea } from "./blankAreaClick";
 import { webLinkUrlAtModifierClick } from "./webLinks";
 import { openExternalUrl } from "../platform/openExternalUrl";
+import { useOwnedEditor } from "./editorCreation";
 import { whenEditorViewMounted } from "./editorViewMount";
 import { SlashMenuController } from "./slashMenuController";
 import { BlockMenuController } from "./blockMenuController";
@@ -177,7 +178,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
 
   // 本文は、メモの Yjs の文書をエディタが直接読み書きする。保存と同期は NoteRepository が文書の
   // 変更を見て行い、ほかのデバイスの変更も同じ文書に入るので、開いたまま画面に出る。
-  const editor = useEditor({
+  const editor = useOwnedEditor({
     extensions: createEditorExtensions({ body: note.body, slashMenuController, blockMenuController, moveToTitle }),
     editable: !inTrash,
     editorProps: {
@@ -188,7 +189,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
       // ファイルなら添付し、左の列のメモならリンクを入れる。
       handleDrop: (view, event) => attachments.takeFiles(Array.from((event as DragEvent).dataTransfer?.files ?? [])) || insertDroppedNoteLink(view, event as DragEvent, noteId),
     },
-  }, [noteId]);
+  });
   attachments.editor.current = editor;
   // AI のチャットに、いま開いているメモのエディタを知らせる（選択範囲を読み、答えを入れる先になる）。
   const aiChat = useAiChatSession();

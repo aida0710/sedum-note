@@ -3,7 +3,7 @@
 // 変更が同期で届いたときも）表示も変わる。ここでは書き換えられない。押すと元のメモを開いて、そのブロックまで送る。
 
 import { type JSONContent, mergeAttributes, Node, NodeViewWrapper, type ReactNodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
-import { EditorContent, useEditor } from "@tiptap/react";
+import { EditorContent } from "@tiptap/react";
 import { yXmlFragmentToProsemirrorJSON } from "@tiptap/y-tiptap";
 import { FileText } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -14,6 +14,7 @@ import { translate } from "../i18n/translate";
 import { documentExtensions } from "./editorExtensions";
 import { type NoteLinkTarget, NoteLinkTargetsContext } from "./noteLinkTargets";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { useOwnedEditor } from "./editorCreation";
 
 // 埋め込みの中の埋め込みを、何段まで開くか。埋め込みが互いを含むと終わらなくなるので、ここで止める。
 const MAX_EMBED_DEPTH = 3;
@@ -62,10 +63,9 @@ function useEmbeddedBlocks(body: Y.XmlFragment | null, blockId: string | null): 
 
 // 埋め込んだ中身を、本文と同じ見た目で、読み取り専用で出す。
 function EmbeddedBlocks({ serializedBlocks }: { serializedBlocks: string }) {
-  // 拡張は 1 回だけ作る。描くたびに作ると、useEditor が設定が変わったと見て、描くたび（メモを保存するたび）に
-  // エディタの設定を当て直す。
+  // 拡張は 1 回だけ作る（描くたびに作り直さない）。
   const extensions = useMemo(() => documentExtensions(), []);
-  const editor = useEditor({ extensions, editable: false });
+  const editor = useOwnedEditor({ extensions, editable: false });
   useEffect(() => {
     // 中身の中のノード（リンク、数式、埋め込み）は React で描かれ、その場で描き切ろうとする。React が画面を
     // 更新している最中（この effect の中）にはそれができないので、更新が済んだ直後に入れる。
