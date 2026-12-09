@@ -7,7 +7,7 @@
 // 使い方: ANDROID_HOME=... node scripts/app-checks/dueNotificationOnAndroid.mjs <画像を置くフォルダ>
 
 import { chromium } from "@playwright/test";
-import { captureScreen as captureDeviceScreen, pause, shell } from "./androidDevice.mjs";
+import { captureScreen as captureDeviceScreen, pause, screenElements, shell } from "./androidDevice.mjs";
 import { PASSPHRASE } from "./checkDevices.mjs";
 
 const APP_PACKAGE = "com.github.aida0710.sedumnote.debug";
@@ -15,15 +15,6 @@ const APP_PACKAGE = "com.github.aida0710.sedumnote.debug";
 const DUE_AFTER_MINUTES = 2;
 const WAIT_STEP_MILLISECONDS = 5_000;
 const MAX_WAIT_MILLISECONDS = 5 * 60_000;
-
-// 画面の部品の一覧を置く、端末の中の場所。
-const SCREEN_ELEMENTS_FILE = "/sdcard/sedum-note-screen-elements.xml";
-
-// いま出ている画面（ほかのアプリの画面も含む）の部品の一覧。
-function screenElements() {
-  shell("uiautomator", "dump", SCREEN_ELEMENTS_FILE);
-  return shell("cat", SCREEN_ELEMENTS_FILE);
-}
 
 const outputDirectory = process.argv[2];
 const captureScreen = (name) => captureDeviceScreen(outputDirectory, name);

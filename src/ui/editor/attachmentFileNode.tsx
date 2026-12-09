@@ -3,17 +3,15 @@
 
 import { mergeAttributes, Node, NodeViewWrapper, type ReactNodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
 import { Download, Eye, FileText, Play } from "lucide-react";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { ATTACHMENT_FILE_NODE } from "../../core/notes/bodyText";
 import { translate } from "../i18n/translate";
-import { UserFacingError } from "../i18n/userFacingError";
-import { saveFile } from "../platform/saveFile";
 import { formatByteSize } from "../shared/formatByteSize";
 import { ProgressStatus } from "../shared/ProgressStatus";
-import { useAsyncAction } from "../shared/useAsyncAction";
-import { AttachmentReaderContext, useAttachmentUrl } from "./attachmentReader";
+import { useAttachmentUrl } from "./attachmentReader";
 import { AttachmentUnavailable } from "./AttachmentUnavailable";
 import { PdfPreview } from "./PdfPreview";
+import { useAttachmentSave } from "./useAttachmentSave";
 import { ICON_SIZE } from "../shared/iconSizes";
 
 const PDF_MIME_TYPE = "application/pdf";
@@ -35,14 +33,7 @@ function AttachmentAudioPlayer({ attachmentId, mimeType }: { attachmentId: strin
 
 function AttachmentFileView({ node }: ReactNodeViewProps) {
   const attributes = node.attrs as AttachmentFileAttributes;
-  const readAttachment = useContext(AttachmentReaderContext);
-  const save = useAsyncAction(async () => {
-    const bytes = await readAttachment(attributes.attachmentId);
-    if (bytes === null) {
-      throw new UserFacingError(translate("editor.fileMissing"));
-    }
-    await saveFile({ suggestedName: attributes.fileName, parts: [bytes], mimeType: attributes.mimeType });
-  });
+  const save = useAttachmentSave(attributes);
   const isPdf = attributes.mimeType === PDF_MIME_TYPE;
   const isAudio = attributes.mimeType.startsWith(AUDIO_MIME_PREFIX);
   const [playerShown, setPlayerShown] = useState(false);
@@ -55,7 +46,7 @@ function AttachmentFileView({ node }: ReactNodeViewProps) {
         ? <ProgressStatus label={translate("editor.fileSaving")} progress={null} />
         : <span className="attachment-file-size">{save.errorMessage ?? formatByteSize(attributes.byteLength)}</span>}
       <button type="button" className="icon-button" disabled={save.busy} aria-label={translate("editor.saveFile", { name: attributes.fileName })}
-        onClick={() => void save.run(undefined)}>
+        onClick={() => void save.run()}>
         <Download size={ICON_SIZE.button} />
       </button>
       {isPdf && (
