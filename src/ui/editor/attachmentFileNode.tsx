@@ -1,16 +1,19 @@
 // 本文に添付した、写真以外のファイルのノード。文書には添付の ID・名前・大きさだけを入れ、
 // 中身は添付（blobs/<id>）として別に暗号化して置く。押すと復号して保存する。PDF は、その場でプレビューを開ける。音声は、その場で再生できる。
+// 右クリック（指で押す端末では長押し）で、保存・名前の変更・削除のメニューを開く（AttachmentMenu.tsx）。
 
 import { mergeAttributes, Node, NodeViewWrapper, type ReactNodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
-import { Download, Eye, FileText, Play } from "lucide-react";
+import { Download, Eye, FileText, PencilLine, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ATTACHMENT_FILE_NODE } from "../../core/notes/bodyText";
 import { translate } from "../i18n/translate";
 import { formatByteSize } from "../shared/formatByteSize";
 import { ProgressStatus } from "../shared/ProgressStatus";
 import { useAttachmentUrl } from "./attachmentReader";
+import { AttachmentMenu, useAttachmentMenuPoint } from "./AttachmentMenu";
 import { AttachmentUnavailable } from "./AttachmentUnavailable";
 import { PdfPreview } from "./PdfPreview";
+import { useAttachmentRename } from "./useAttachmentRename";
 import { useAttachmentSave } from "./useAttachmentSave";
 import { ICON_SIZE } from "../shared/iconSizes";
 
@@ -31,15 +34,24 @@ function AttachmentAudioPlayer({ attachmentId, mimeType }: { attachmentId: strin
   return <audio className="attachment-audio" src={audio.url} controls autoPlay />;
 }
 
-function AttachmentFileView({ node }: ReactNodeViewProps) {
+function AttachmentFileView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
   const attributes = node.attrs as AttachmentFileAttributes;
   const save = useAttachmentSave(attributes);
   const isPdf = attributes.mimeType === PDF_MIME_TYPE;
   const isAudio = attributes.mimeType.startsWith(AUDIO_MIME_PREFIX);
   const [playerShown, setPlayerShown] = useState(false);
   const [previewShown, setPreviewShown] = useState(false);
+  const menu = useAttachmentMenuPoint();
+  const rename = useAttachmentRename({ fileName: attributes.fileName, onRename: (fileName) => updateAttributes({ fileName }) });
+  // 名前の変更と削除は、本文を書き換えられるときだけ出す（ゴミ箱のメモと、ブロックの埋め込みの中では出さない）。
+  const menuItemGroups = [
+    [{ label: translate("editor.saveAttachment"), Icon: Download, onSelect: () => void save.run() }],
+    editor.isEditable ? [{ label: translate("editor.renameAttachment"), Icon: PencilLine, onSelect: () => void rename() }] : [],
+    editor.isEditable ? [{ label: translate("common.delete"), Icon: Trash2, onSelect: deleteNode, danger: true }] : [],
+  ];
   return (
-    <NodeViewWrapper className={`attachment-file${previewShown || playerShown ? " with-preview" : ""}`} data-drag-handle>
+    <NodeViewWrapper className={`attachment-file${previewShown || playerShown ? " with-preview" : ""}`} data-drag-handle onContextMenu={menu.openAt}>
+      {menu.point !== null && <AttachmentMenu point={menu.point} itemGroups={menuItemGroups} onClose={menu.close} />}
       <FileText size={ICON_SIZE.large} className="attachment-file-icon" />
       <span className="attachment-file-name">{attributes.fileName}</span>
       {save.busy
