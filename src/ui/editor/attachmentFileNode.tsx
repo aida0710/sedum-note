@@ -1,46 +1,52 @@
 // 本文に添付した、写真以外のファイルのノード。文書には添付の ID・名前・大きさだけを入れ、
-// 中身は添付（blobs/<id>）として別に暗号化して置く。押すと復号して保存する。PDF は、その場でプレビューを開ける。音声は、その場で再生できる。
+// 中身は添付（blobs/<id>）として別に暗号化して置く。押すと復号して保存する。PDF と文字のファイルは、その場でプレビューを開ける。音声と動画は、その場で再生できる（attachmentPreviewKind.ts）。
 // 右クリック（指で押す端末では長押し）で、保存・名前の変更・削除のメニューを開く（AttachmentMenu.tsx）。
 
 import { mergeAttributes, Node, NodeViewWrapper, type ReactNodeViewProps, ReactNodeViewRenderer } from "@tiptap/react";
-import { Download, Eye, FileText, PencilLine, Play, Trash2 } from "lucide-react";
+import { Download, Eye, FileText, type LucideIcon, PencilLine, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ATTACHMENT_FILE_NODE } from "../../core/notes/bodyText";
-import { translate } from "../i18n/translate";
+import { type MessageKey, translate } from "../i18n/translate";
 import { formatByteSize } from "../shared/formatByteSize";
 import { ProgressStatus } from "../shared/ProgressStatus";
-import { useAttachmentUrl } from "./attachmentReader";
 import { AttachmentMenu, useAttachmentMenuPoint } from "./AttachmentMenu";
-import { AttachmentUnavailable } from "./AttachmentUnavailable";
+import { AttachmentMediaPlayer } from "./AttachmentMediaPlayer";
+import { type AttachmentPreviewKind, attachmentPreviewKindOf } from "./attachmentPreviewKind";
+import { AttachmentTextPreview } from "./AttachmentTextPreview";
 import { PdfPreview } from "./PdfPreview";
 import { useAttachmentRename } from "./useAttachmentRename";
 import { useAttachmentSave } from "./useAttachmentSave";
 import { ICON_SIZE } from "../shared/iconSizes";
 
-const PDF_MIME_TYPE = "application/pdf";
-const AUDIO_MIME_PREFIX = "audio/";
-
 export type AttachmentFileAttributes = { attachmentId: string; fileName: string; mimeType: string; byteLength: number };
 
-// 添付した音声を、その場で再生する。開いたときに復号して、再生を始める。読み込んでいる間と、読めなかったときは、そう出す。
-function AttachmentAudioPlayer({ attachmentId, mimeType }: { attachmentId: string; mimeType: string }) {
-  const audio = useAttachmentUrl(attachmentId, mimeType);
-  if (audio.state === "unavailable") {
-    return <AttachmentUnavailable reason={audio.reason} onReload={audio.reload} className="attachment-audio" />;
+// メモの中で見られる添付の、開くボタンの名前とアイコン。
+const PREVIEW_BUTTONS: Record<AttachmentPreviewKind, { label: MessageKey; Icon: LucideIcon }> = {
+  pdf: { label: "editor.pdfPreview", Icon: Eye },
+  text: { label: "editor.pdfPreview", Icon: Eye },
+  audio: { label: "editor.playAudio", Icon: Play },
+  video: { label: "editor.playVideo", Icon: Play },
+};
+
+function AttachmentPreview({ kind, attributes }: { kind: AttachmentPreviewKind; attributes: AttachmentFileAttributes }) {
+  if (kind === "pdf") {
+    return <PdfPreview attachmentId={attributes.attachmentId} />;
   }
-  if (audio.state === "loading") {
-    return <div className="attachment-audio hint" role="status">{translate("editor.audioLoading")}</div>;
+  if (kind === "text") {
+    return <AttachmentTextPreview attachmentId={attributes.attachmentId} />;
   }
-  return <audio className="attachment-audio" src={audio.url} controls autoPlay />;
+  return <AttachmentMediaPlayer kind={kind} attachmentId={attributes.attachmentId} mimeType={attributes.mimeType} />;
 }
 
 function AttachmentFileView({ node, editor, updateAttributes, deleteNode }: ReactNodeViewProps) {
   const attributes = node.attrs as AttachmentFileAttributes;
   const save = useAttachmentSave(attributes);
-  const isPdf = attributes.mimeType === PDF_MIME_TYPE;
-  const isAudio = attributes.mimeType.startsWith(AUDIO_MIME_PREFIX);
-  const [playerShown, setPlayerShown] = useState(false);
-  const [previewShown, setPreviewShown] = useState(false);
+  const previewKind = attachmentPreviewKindOf(attributes);
+  const previewButton = previewKind === null ? null : PREVIEW_BUTTONS[previewKind];
+  // 開いているプレビューは、添付ごとに覚える（本文の同じ位置のファイルが別の添付に入れ替わったときに、開いたままにしない）。
+  const [previewedAttachmentId, setPreviewedAttachmentId] = useState<string | null>(null);
+  const previewShown = previewedAttachmentId === attributes.attachmentId;
+  const setPreviewShown = (shown: boolean) => setPreviewedAttachmentId(shown ? attributes.attachmentId : null);
   const menu = useAttachmentMenuPoint();
   const rename = useAttachmentRename({ fileName: attributes.fileName, onRename: (fileName) => updateAttributes({ fileName }) });
   // 名前の変更と削除は、本文を書き換えられるときだけ出す（ゴミ箱のメモと、ブロックの埋め込みの中では出さない）。
@@ -50,7 +56,7 @@ function AttachmentFileView({ node, editor, updateAttributes, deleteNode }: Reac
     editor.isEditable ? [{ label: translate("common.delete"), Icon: Trash2, onSelect: deleteNode, danger: true }] : [],
   ];
   return (
-    <NodeViewWrapper className={`attachment-file${previewShown || playerShown ? " with-preview" : ""}`} data-drag-handle onContextMenu={menu.openAt}>
+    <NodeViewWrapper className={`attachment-file${previewShown ? " with-preview" : ""}`} data-drag-handle onContextMenu={menu.openAt}>
       {menu.point !== null && <AttachmentMenu point={menu.point} itemGroups={menuItemGroups} onClose={menu.close} />}
       <FileText size={ICON_SIZE.large} className="attachment-file-icon" />
       <span className="attachment-file-name">{attributes.fileName}</span>
@@ -61,20 +67,13 @@ function AttachmentFileView({ node, editor, updateAttributes, deleteNode }: Reac
         onClick={() => void save.run()}>
         <Download size={ICON_SIZE.button} />
       </button>
-      {isPdf && (
-        <button type="button" className="icon-button" aria-pressed={previewShown} aria-label={translate("editor.pdfPreview", { name: attributes.fileName })}
+      {previewButton && (
+        <button type="button" className="icon-button" aria-pressed={previewShown} aria-label={translate(previewButton.label, { name: attributes.fileName })}
           onClick={() => setPreviewShown(!previewShown)}>
-          <Eye size={ICON_SIZE.button} />
+          <previewButton.Icon size={ICON_SIZE.button} />
         </button>
       )}
-      {isAudio && (
-        <button type="button" className="icon-button" aria-pressed={playerShown} aria-label={translate("editor.playAudio", { name: attributes.fileName })}
-          onClick={() => setPlayerShown(!playerShown)}>
-          <Play size={ICON_SIZE.button} />
-        </button>
-      )}
-      {isPdf && previewShown && <PdfPreview attachmentId={attributes.attachmentId} />}
-      {isAudio && playerShown && <AttachmentAudioPlayer attachmentId={attributes.attachmentId} mimeType={attributes.mimeType} />}
+      {previewKind !== null && previewShown && <AttachmentPreview kind={previewKind} attributes={attributes} />}
     </NodeViewWrapper>
   );
 }
