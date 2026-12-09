@@ -995,6 +995,12 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
    最小の幅は、アイコンのような小さい写真でも、右上のボタンの並び（ボタン 2 つ、その間、左右の 6px ずつ）が枠の外に切れない幅。 */
 .attachment-image:is(.loaded, .sized) { width: fit-content; min-width: calc(var(--control-height-compact) * 2 + var(--image-actions-gap) + 12px); max-width: 100%; margin-left: auto; margin-right: auto; }
 .attachment-image.sized img { max-width: 100%; }
+/* 写真の配置（左寄せ、右寄せ）。枠ごと列の端に寄せる。文字は横に回り込まない。 */
+.attachment-image.align-left:is(.loaded, .sized) { margin-left: 0; }
+.attachment-image.align-right:is(.loaded, .sized) { margin-right: 0; }
+/* 右寄せの写真は右の端が動かないので、持ち手を左下に置く（右下に置くと、ドラッグしても持ち手が指に付いてこない）。 */
+.attachment-image.align-right .image-resize-handle { right: auto; left: 6px; cursor: nesw-resize; }
+.attachment-image.align-right .file-name { left: auto; right: 10px; }
 /* 写真の右下の、大きさを変える持ち手。ポインターを乗せたときと、写真を選んだときに出す（スマホは選んだとき）。 */
 .image-resize-handle { position: absolute; right: 6px; bottom: 6px; width: 16px; height: 16px; border-radius: var(--radius-inline); background: var(--panel); border: 2px solid var(--accent); cursor: nwse-resize; opacity: 0; touch-action: none; }
 .attachment-image:hover .image-resize-handle, .attachment-image.selected .image-resize-handle, .image-resize-handle:focus-visible { opacity: 1; }
