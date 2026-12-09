@@ -30,6 +30,8 @@ async function openNewNote(page: Page): Promise<void> {
   await createNoteOnDesktop(page, "写真のメモ");
 }
 
+const POSITION_TOLERANCE_PIXELS = 4;
+
 const attachedImageWidth = (page: Page) => page.locator(".attachment-image img").evaluate((image: HTMLImageElement) => image.naturalWidth);
 
 test("写真は既定では元のまま貼り、「縮小して挿入」にすると長い辺を 2048px まで縮める", async ({ page }) => {
@@ -109,6 +111,66 @@ test("縦長の写真を拡大すると、縦横の比を保ったまま画面�
   await enlarged.click();
   await expect.poll(async () => (await enlarged.boundingBox())!.height).toBe(3000);
   expect((await enlarged.boundingBox())!.width).toBe(2000);
+});
+
+test("写真のダブルクリックでも拡大でき、拡大したまま前後の写真へ送って、出している写真を保存できる", async ({ page }) => {
+  await openNewNote(page);
+  const input = page.locator('input[type="file"][accept="image/*"]:not([capture])');
+  const second = await largePhoto(page, 640, 480);
+  await input.setInputFiles({ name: "first.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 800, 600) });
+  await expect(page.locator(".attachment-image img")).toHaveCount(1);
+  await input.setInputFiles({ name: "second.jpg", mimeType: "image/jpeg", buffer: second });
+  await expect(page.locator(".attachment-image img")).toHaveCount(2);
+
+  await page.locator(".attachment-image img").first().dblclick();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer.getByRole("img")).toHaveAttribute("alt", "first.jpg");
+  await expect(viewer).toContainText("1 / 2");
+  await expect(viewer.getByRole("button", { name: "前の画像" })).toHaveCount(0);
+
+  await viewer.getByRole("button", { name: "次の画像" }).click();
+  await expect(viewer.getByRole("img")).toHaveAttribute("alt", "second.jpg");
+  await expect(viewer).toContainText("2 / 2");
+  const download = page.waitForEvent("download");
+  await viewer.getByRole("button", { name: "second.jpgを保存" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe("second.jpg");
+  expect(await readFile(await saved.path())).toEqual(second);
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("img")).toHaveAttribute("alt", "first.jpg");
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img")).toHaveAttribute("alt", "second.jpg");
+});
+
+test("原寸にすると、押した所が同じ位置に残る", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0006.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 4000, 3000) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(4000);
+  await page.locator(".attachment-image img").dblclick();
+  const enlarged = page.getByRole("dialog").getByRole("img");
+  await expect(enlarged).toHaveClass("can-toggle-size");
+  const fitted = (await enlarged.boundingBox())!;
+  // 写真の右下寄り（横 80%、縦 70%）を押す。
+  const pressed = { x: fitted.x + fitted.width * 0.8, y: fitted.y + fitted.height * 0.7 };
+  await page.mouse.click(pressed.x, pressed.y);
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBe(4000);
+  const actual = (await enlarged.boundingBox())!;
+  // スクロールの位置は px に丸まり、スクロールバーの分だけ台が狭くなるので、数 px のずれは許す。
+  expect(Math.abs(actual.x + 4000 * 0.8 - pressed.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+  expect(Math.abs(actual.y + 3000 * 0.7 - pressed.y)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+});
+
+test("読み込めた写真の名前のラベルは、ポインターを乗せたときだけ出る", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0007.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 800, 600) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(800);
+  // 貼った直後は、カーソルが次の段落に移っていて、写真は選ばれていない。
+  await page.mouse.move(0, 0);
+  const label = page.locator(".attachment-image .file-name");
+  await expect(label).toHaveCSS("opacity", "0");
+  await page.locator(".attachment-image img").hover();
+  await expect(label).toHaveCSS("opacity", "1");
 });
 
 test("「毎回確認」では、小さくするか元のままかを選べる。もう小さい写真は縮めない", async ({ page }) => {
