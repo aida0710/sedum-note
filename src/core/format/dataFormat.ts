@@ -29,7 +29,9 @@
 //     古いアプリが書き続けないよう、版を上げて止める。手元に残った記録は、移し替えの手順で消す。
 // 15: 写真のブロックに幅（width）の属性を足した。古いアプリのエディタは知らない属性を落とし、写真を動かしたときなどに
 //     幅の記録を消してしまうので、版を上げて止める。手元の記録を書き換える手順は要らない。
-export const DATA_FORMAT_VERSION = 15;
+// 16: 写真のブロックに配置（align。左寄せ・中央・右寄せ）の属性を足した。理由は 15 と同じ。手元の記録を書き換える手順は要らない
+//     （属性の無い写真は、これまでどおり中央に出す）。
+export const DATA_FORMAT_VERSION = 16;
 
 export class AppUpdateRequiredError extends Error {
   constructor() {
