@@ -31,6 +31,9 @@ async function openNewNote(page: Page): Promise<void> {
 }
 
 const POSITION_TOLERANCE_PIXELS = 4;
+// ピンチは、動かすたびにスクロールの位置が px に丸まり、その分が積もるので、1 回の拡大より広く許す（CI で 5.8px ずれた）。
+// 中心を保てていなければ、写真が広がった分（700px ほど）の 3 割、200px ほどずれるので、この広さでも見分けられる。
+const PINCH_POSITION_TOLERANCE_PIXELS = 12;
 
 const attachedImageWidth = (page: Page) => page.locator(".attachment-image img").evaluate((image: HTMLImageElement) => image.naturalWidth);
 
@@ -214,7 +217,7 @@ test("拡大した表示では、指 2 本のピンチで拡大できる", async
   expect(await widthOfEnlarged()).toBeLessThan(fitted.width * 3.2);
   const zoomed = (await enlarged.boundingBox())!;
   // 横は、指の間の所が同じ位置に残る。縦は、写真が台の高さより低い間は台の中央に置くので、その間の分だけずれる。
-  expect(Math.abs(zoomed.x + zoomed.width * 0.3 - firstCenter.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+  expect(Math.abs(zoomed.x + zoomed.width * 0.3 - firstCenter.x)).toBeLessThanOrEqual(PINCH_POSITION_TOLERANCE_PIXELS);
 
   // 拡大した（スクロールできる）状態から、指を 1 本ずつ置いて、さらに開く。
   const secondCenter = { x: 200, y: 420 };
