@@ -964,7 +964,8 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
   .ProseMirror .columns { grid-auto-flow: row; }
   .note-history-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(90px, 30%) minmax(0, 1fr); }
 }
-.attachment-image { border-radius: var(--radius-control); overflow: hidden; position: relative; background: var(--tag); min-height: 60px; }
+/* --image-actions-gap は、右上のボタン（拡大、保存）の間。指で押す端末では、下の (pointer: coarse) で広げる。 */
+.attachment-image { border-radius: var(--radius-control); overflow: hidden; position: relative; background: var(--tag); min-height: 60px; --image-actions-gap: 4px; }
 .attachment-image img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .attachment-image .file-name { position: absolute; left: 10px; bottom: 8px; color: var(--caption-text); font-size: var(--font-size-caption); background: var(--caption-background); padding: 2px 6px; border-radius: var(--radius-inline); }
 /* 下は、左下に重ねる名前のラベル（.file-name）の分だけ空ける。空けないと、読めなかったときの案内の文にラベルが重なる。 */
@@ -979,8 +980,8 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .attachment-image.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 /* 読み込めた写真と、幅を決めた写真は、枠を写真の幅に合わせて列の中央に置く。枠の地の色が写真の横に出ないようにし、
    右下の持ち手を写真の角に置く（列より狭い写真で、持ち手が写真から離れた列の端に出ると、つかんだ所と写真の端がずれる）。
-   最小の幅の 72px は、アイコンのような小さい写真でも、右上のボタンの並び（28px が 2 つ、間の 4px、左右の 6px ずつ）が枠の外に切れない幅。 */
-.attachment-image:is(.loaded, .sized) { width: fit-content; min-width: 72px; max-width: 100%; margin-left: auto; margin-right: auto; }
+   最小の幅は、アイコンのような小さい写真でも、右上のボタンの並び（ボタン 2 つ、その間、左右の 6px ずつ）が枠の外に切れない幅。 */
+.attachment-image:is(.loaded, .sized) { width: fit-content; min-width: calc(var(--control-height-compact) * 2 + var(--image-actions-gap) + 12px); max-width: 100%; margin-left: auto; margin-right: auto; }
 .attachment-image.sized img { max-width: 100%; }
 /* 写真の右下の、大きさを変える持ち手。ポインターを乗せたときと、写真を選んだときに出す（スマホは選んだとき）。 */
 .image-resize-handle { position: absolute; right: 6px; bottom: 6px; width: 16px; height: 16px; border-radius: var(--radius-inline); background: var(--panel); border: 2px solid var(--accent); cursor: nwse-resize; opacity: 0; touch-action: none; }
@@ -989,7 +990,7 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
    .icon-button にはしない（.icon-button は、ポインターを乗せると地の色が画面の部品の色になり、写真の上で見えにくい）。
    見えていない間は押せなくする（見えないボタンが、写真の角のタップを取って保存を始めないように）。
    指で押す端末では、タップでも :hover になるので、持ち手と同じく写真を選んでいる間だけ出す。 */
-.image-actions { position: absolute; right: 6px; top: 6px; display: flex; gap: var(--image-actions-gap); opacity: 0; pointer-events: none; --image-actions-gap: 4px; }
+.image-actions { position: absolute; right: 6px; top: 6px; display: flex; gap: var(--image-actions-gap); opacity: 0; pointer-events: none; }
 .image-action-button { position: relative; width: var(--control-height-compact); height: var(--control-height-compact); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); }
 .attachment-image.selected .image-actions, .image-actions:focus-within { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .attachment-image:hover .image-actions { opacity: 1; pointer-events: auto; } }
@@ -1385,8 +1386,8 @@ details summary { cursor: pointer; color: var(--accent-text); }
   /* 文字のボタン（高さ 32px の --control-height など）と、文字の行（開閉の行、チェックの行）は、上下だけ広げる。横は文字の幅で足りる。 */
   :is(.primary-button, .secondary-button, .danger-button, .text-button, .segmented button, .sync-line, .search-scope, summary, label.checkbox-line) { --touch-area-inset: var(--touch-area-block) 0; }
   /* 文字の行の高さはブラウザで違う（WebKit は 21px）ので、高さを決めてから上下に 10px ずつ広げる。 */
-  /* 写真の右上のボタンは間が 4px なので、横に広げるのは間の半分までにする（隣のボタンの範囲に重ねない）。 */
-  .image-action-button { --touch-area-inset: -8px calc(var(--image-actions-gap) / -2); }
+  /* 写真の右上のボタン（28px）は、間を 16px にして、広げた押せる範囲（44px）が隣と重ならないようにする。 */
+  .attachment-image { --image-actions-gap: 16px; }
   .phone-back { --touch-area-inset: -10px -8px; min-height: 24px; }
   /* チップの帯は縦にも切り取るので、広げた範囲が入るよう帯の上下に余白を取り、その分だけ上へ寄せて位置を保つ。 */
   .chips { padding-top: 8px; margin-top: -8px; }

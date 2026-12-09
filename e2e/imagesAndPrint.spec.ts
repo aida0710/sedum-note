@@ -92,6 +92,25 @@ test("貼った写真は、右上のボタンから画面いっぱいに出せ�
   await expect(page.locator(".attachment-image img")).toBeVisible();
 });
 
+test("縦長の写真を拡大すると、縦横の比を保ったまま画面の高さに収まり、押すと原寸になる", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0005.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 2000, 3000) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(2000);
+  await page.locator(".attachment-image img").hover();
+  await page.getByRole("button", { name: "IMG_0005.jpgを拡大" }).click();
+  const enlarged = page.getByRole("dialog", { name: "IMG_0005.jpgを拡大" }).getByRole("img");
+
+  const viewport = page.viewportSize()!;
+  await expect.poll(async () => (await enlarged.boundingBox())!.height).toBeLessThanOrEqual(viewport.height);
+  const fitted = (await enlarged.boundingBox())!;
+  expect(fitted.height).toBeGreaterThan(viewport.height * 0.8);
+  expect(fitted.width / fitted.height).toBeCloseTo(2000 / 3000, 2);
+
+  await enlarged.click();
+  await expect.poll(async () => (await enlarged.boundingBox())!.height).toBe(3000);
+  expect((await enlarged.boundingBox())!.width).toBe(2000);
+});
+
 test("「毎回確認」では、小さくするか元のままかを選べる。もう小さい写真は縮めない", async ({ page }) => {
   await openNewNote(page);
   await openSettingsPage(page, "一般");
