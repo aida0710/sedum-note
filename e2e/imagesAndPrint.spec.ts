@@ -161,6 +161,80 @@ test("原寸にすると、押した所が同じ位置に残る", async ({ page 
   expect(Math.abs(actual.y + 3000 * 0.7 - pressed.y)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
 });
 
+test("拡大した表示では、Ctrl＋ホイールで、ポインターの所を中心に拡大・縮小できる", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0008.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 4000, 3000) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(4000);
+  await page.locator(".attachment-image img").dblclick();
+  const enlarged = page.getByRole("dialog").getByRole("img");
+  await expect(enlarged).toHaveClass("can-toggle-size");
+  const fitted = (await enlarged.boundingBox())!;
+  const pointer = { x: fitted.x + fitted.width * 0.25, y: fitted.y + fitted.height * 0.5 };
+  await page.mouse.move(pointer.x, pointer.y);
+
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeGreaterThan(fitted.width * 1.5);
+  const zoomed = (await enlarged.boundingBox())!;
+  expect(Math.abs(zoomed.x + zoomed.width * 0.25 - pointer.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+  expect(Math.abs(zoomed.y + zoomed.height * 0.5 - pointer.y)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+
+  // 画面に収めた大きさより小さくはならない。
+  await page.mouse.wheel(0, 2000);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBe(fitted.width);
+});
+
+test("拡大した表示では、指 2 本のピンチで拡大できる", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "指 2 本のタッチは、Chromium の DevTools の口からしか送れない");
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })).newPage();
+  await startLocalVault(page);
+  await page.getByRole("button", { name: "メモを作成" }).first().click();
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').first().setInputFiles({ name: "IMG_0009.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 1600, 1200) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(1600);
+  await page.locator(".attachment-image img").tap();
+  await page.getByRole("button", { name: "IMG_0009.jpgを拡大" }).tap();
+  const enlarged = page.getByRole("dialog").getByRole("img");
+  await expect(enlarged).toHaveClass("can-toggle-size");
+  const fitted = (await enlarged.boundingBox())!;
+
+  const devTools = await page.context().newCDPSession(page);
+  // 画面の (x, y) を中心に、左右に spread ずつ離した 2 本の指。
+  const fingersAround = (point: { x: number; y: number }, spread: number) => [{ x: point.x - spread, y: point.y, id: 0 }, { x: point.x + spread, y: point.y, id: 1 }];
+  const sendTouch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Array<{ x: number; y: number; id: number }>) =>
+    devTools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const widthOfEnlarged = async () => (await enlarged.boundingBox())!.width;
+
+  // 写真の中央から外れた所（横 30%、縦 40%）で、指の間を 3 倍に開く。動かすたびの描画を待たずに、続けて送る。
+  const firstCenter = { x: fitted.x + fitted.width * 0.3, y: fitted.y + fitted.height * 0.4 };
+  await sendTouch("touchStart", fingersAround(firstCenter, 30));
+  await Promise.all([40, 50, 60, 70, 80, 90].map((spread) => sendTouch("touchMove", fingersAround(firstCenter, spread))));
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBeGreaterThan(fitted.width * 2.8);
+  expect(await widthOfEnlarged()).toBeLessThan(fitted.width * 3.2);
+  const zoomed = (await enlarged.boundingBox())!;
+  // 横は、指の間の所が同じ位置に残る。縦は、写真が台の高さより低い間は台の中央に置くので、その間の分だけずれる。
+  expect(Math.abs(zoomed.x + zoomed.width * 0.3 - firstCenter.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+
+  // 拡大した（スクロールできる）状態から、指を 1 本ずつ置いて、さらに開く。
+  const secondCenter = { x: 200, y: 420 };
+  const [firstFinger, secondFinger] = fingersAround(secondCenter, 50);
+  await sendTouch("touchStart", [firstFinger!]);
+  await sendTouch("touchStart", [firstFinger!, secondFinger!]);
+  await sendTouch("touchMove", fingersAround(secondCenter, 60));
+  await sendTouch("touchMove", fingersAround(secondCenter, 75));
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBeGreaterThan(zoomed.width * 1.4);
+
+  // 指を閉じていくと、画面に収めた大きさで止まる。
+  await sendTouch("touchStart", fingersAround(secondCenter, 150));
+  for (const spread of [100, 60, 30, 10]) {
+    await sendTouch("touchMove", fingersAround(secondCenter, spread));
+  }
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBe(fitted.width);
+});
+
 test("読み込めた写真の名前のラベルは、ポインターを乗せたときだけ出る", async ({ page }) => {
   await openNewNote(page);
   await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0007.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 800, 600) });
