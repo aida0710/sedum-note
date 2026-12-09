@@ -991,6 +991,8 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 /* 写真の右下の、大きさを変える持ち手。ポインターを乗せたときと、写真を選んだときに出す（スマホは選んだとき）。 */
 .image-resize-handle { position: absolute; right: 6px; bottom: 6px; width: 16px; height: 16px; border-radius: var(--radius-inline); background: var(--panel); border: 2px solid var(--accent); cursor: nwse-resize; opacity: 0; touch-action: none; }
 .attachment-image:hover .image-resize-handle, .attachment-image.selected .image-resize-handle, .image-resize-handle:focus-visible { opacity: 1; }
+/* 添付の右クリックのメニューを開く位置に置く、大きさの無い要素（AttachmentMenu.tsx）。 */
+.attachment-menu-point { position: fixed; width: 0; height: 0; }
 /* 写真の右上のボタンの並び（拡大、保存）。写真の上でも見えるよう、名前のラベルと同じ地の色にする。
    .icon-button にはしない（.icon-button は、ポインターを乗せると地の色が画面の部品の色になり、写真の上で見えにくい）。
    見えていない間は押せなくする（見えないボタンが、写真の角のタップを取って保存を始めないように）。
