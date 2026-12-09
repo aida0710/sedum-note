@@ -61,7 +61,7 @@ try {
   await attachAndSave({
     inputSelector: "input[type=file][accept='image/*']:not([capture])",
     attachedNodeClass: "attachment-image",
-    saveButtonSelector: ".attachment-image .image-save-button",
+    saveButtonSelector: ".attachment-image .image-action-button:last-child",
     sourceFileName: "photo-source.png",
     screenshotName: "linux-image-node.png",
   });
