@@ -1,4 +1,5 @@
-// Android のエミュレーターに入れたアプリ（デバッグ版）で、貼った写真の長押しからメニューが開き、名前を変えられるかを確かめる。
+// Android のエミュレーターに入れたアプリ（デバッグ版）で、貼った写真の長押しからメニューが開き、名前を変えられ、
+// 写真をクリップボードにコピーできるかを確かめる。
 // 手で流す確認の道具。
 //
 // 前提: エミュレーターにデバッグ版の APK（パッケージは com.github.aida0710.sedumnote.debug）を入れ、初回の画面のまま起動しておく。
@@ -56,4 +57,12 @@ captureScreen("android-attachment-rename");
 await app.getByRole("dialog", { name: "名前を変更" }).getByRole("button", { name: "適用" }).click();
 await pause(SETTLE_MILLISECONDS);
 console.log("変えたあとの名前:", await app.locator(".attachment-image .file-name").textContent());
+// もう一度長押しして、コピーする。
+const renamedImagePoint = await devicePointOf({ locator: image, webViewOrigin });
+shell("input", "swipe", String(renamedImagePoint.x), String(renamedImagePoint.y), String(renamedImagePoint.x), String(renamedImagePoint.y), String(LONG_PRESS_MILLISECONDS));
+await pause(SETTLE_MILLISECONDS);
+await tapOnDevice({ locator: menu.getByRole("menuitem", { name: "コピー" }), webViewOrigin });
+await pause(SETTLE_MILLISECONDS);
+console.log("コピーのあとの知らせ:", await app.getByRole("status").allTextContents());
+captureScreen("android-attachment-copied");
 await browser.close();

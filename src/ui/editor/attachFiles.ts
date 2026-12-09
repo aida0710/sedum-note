@@ -1,6 +1,7 @@
 // 選んだ・貼り付けた・落としたファイルを、暗号化した添付にして本文へ入れる。
 // 画像は本文に表示し、それ以外は名前と大きさの出るファイルとして入れる。
 
+import { NodeSelection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import { ATTACHMENT_FILE_NODE, ATTACHMENT_IMAGE_NODE } from "../../core/notes/bodyText";
 import type { NoteRepository } from "../../core/notes/noteRepository";
@@ -38,7 +39,19 @@ export async function attachFiles({ files, reduceImages, editor, repository, rep
     // 添付だけを入れると添付が選ばれたままになり、続けて打つ文字や書式のボタンが
     // 効かない。後ろに空の段落を足して、そこへ移る。本文にカーソルが無いとき
     // （スマホでファイルの選択画面から戻ったときなど）は、先頭ではなく末尾に入れる。
-    const position = editor.isFocused ? undefined : "end";
-    editor.chain().focus(position).insertContent([{ type, attrs: attributes }, { type: "paragraph" }]).run();
+    // ブロックを選んでいるとき（添付のボタンを押した直後など）は、そのブロックを置き換えずに、すぐ下に入れる。
+    const content = [{ type, attrs: attributes }, { type: "paragraph" }];
+    const selectedBlockEnd = endOfSelectedBlock(editor);
+    if (selectedBlockEnd !== null) {
+      editor.chain().focus().insertContentAt(selectedBlockEnd, content).run();
+    } else {
+      editor.chain().focus(editor.isFocused ? undefined : "end").insertContent(content).run();
+    }
   }
+}
+
+// ブロック（写真・ファイル・区切り線など）を選んでいれば、その終わりの位置。選んでいなければ null。
+function endOfSelectedBlock(editor: Editor): number | null {
+  const { selection } = editor.state;
+  return selection instanceof NodeSelection && selection.node.isBlock ? selection.to : null;
 }
