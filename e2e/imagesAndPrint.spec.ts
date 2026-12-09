@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { createNoteButton, createNoteOnDesktop, insertBodyHtml, insertFromSlashMenu, openSettingsPage, startLocalVault } from "./devices";
 
@@ -46,6 +47,24 @@ test("写真は既定では元のまま貼り、「縮小して挿入」にす�
   await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0002.jpg", mimeType: "image/jpeg", buffer: photo });
   await expect.poll(() => attachedImageWidth(page)).toBe(2048);
   await expect(page.locator(".attachment-image")).toContainText("IMG_0002.jpg");
+});
+
+test("貼った写真は、右上のボタンから同じ中身のファイルとして保存できる", async ({ page }) => {
+  await openNewNote(page);
+  const photo = await largePhoto(page, 800, 600);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0003.jpg", mimeType: "image/jpeg", buffer: photo });
+  await expect.poll(() => attachedImageWidth(page)).toBe(800);
+
+  const saveButton = page.getByRole("button", { name: "IMG_0003.jpgを保存" });
+  // ボタンは、写真にポインターを乗せると出る。
+  await expect(saveButton).toHaveCSS("opacity", "0");
+  await page.locator(".attachment-image img").hover();
+  await expect(saveButton).toHaveCSS("opacity", "1");
+  const download = page.waitForEvent("download");
+  await saveButton.click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toBe("IMG_0003.jpg");
+  expect(await readFile(await saved.path())).toEqual(photo);
 });
 
 test("「毎回確認」では、小さくするか元のままかを選べる。もう小さい写真は縮めない", async ({ page }) => {
