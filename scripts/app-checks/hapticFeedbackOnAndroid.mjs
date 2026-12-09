@@ -12,7 +12,7 @@
 
 import { writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
-import { pause, shell } from "./androidDevice.mjs";
+import { devicePointOf as sharedDevicePointOf, pause, readWebViewOrigin, shell, tapOnDevice } from "./androidDevice.mjs";
 import { newCheckRemoteConfig, PASSPHRASE, REMOTE_FIELDS, SYNC_KEY } from "./checkDevices.mjs";
 
 const DEBUG_APP_PACKAGE = "com.github.aida0710.sedumnote.debug";
@@ -27,30 +27,13 @@ const LONG_PRESS_MILLISECONDS = 900;
 // 払う・引く指の動きにかける時間。速すぎると途中の動きが届かない。
 const DRAG_MILLISECONDS = 700;
 
-const targets = await (await fetch(`http://127.0.0.1:${devToolsPort}/json/list`)).json();
-const appTarget = targets.find((target) => target.type === "page" && target.url.startsWith("http"));
-// WebView の画面の上での位置（端末の px）。ページの座標（CSS px）を端末の座標へ直すのに使う。
-const webViewOrigin = JSON.parse(appTarget.description);
+const webViewOrigin = await readWebViewOrigin(devToolsPort);
 const browser = await chromium.connectOverCDP(`http://127.0.0.1:${devToolsPort}`, { noDefaults: true });
 const app = browser.contexts()[0].pages()[0];
 app.setDefaultTimeout(30_000);
 
-// 要素の中の位置（割合）を、端末の画面の座標にする。画面の外にある要素は、先に見える所まで送る。
-async function devicePointOf(locator, { xFraction = 0.5, yFraction = 0.5 } = {}) {
-  await locator.scrollIntoViewIfNeeded();
-  const box = await locator.boundingBox();
-  const pixelRatio = await app.evaluate(() => window.devicePixelRatio);
-  return {
-    x: Math.round(webViewOrigin.screenX + (box.x + box.width * xFraction) * pixelRatio),
-    y: Math.round(webViewOrigin.screenY + (box.y + box.height * yFraction) * pixelRatio),
-    pixelRatio,
-  };
-}
-
-async function tap(locator) {
-  const { x, y } = await devicePointOf(locator);
-  shell("input", "tap", String(x), String(y));
-}
+const devicePointOf = (locator, fractions = {}) => sharedDevicePointOf({ locator, webViewOrigin, ...fractions });
+const tap = (locator) => tapOnDevice({ locator, webViewOrigin });
 
 // スイッチを押し、押したあとの入り切りになったのを確かめる（押した所がずれて、ほかの物を押していないか）。
 async function flipSwitch(switchControl) {
