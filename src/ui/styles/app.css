@@ -968,6 +968,11 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .attachment-image { border-radius: var(--radius-control); overflow: hidden; position: relative; background: var(--tag); min-height: 60px; --image-actions-gap: 4px; }
 .attachment-image img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .attachment-image .file-name { position: absolute; left: 10px; bottom: 8px; color: var(--caption-text); font-size: var(--font-size-caption); background: var(--caption-background); padding: 2px 6px; border-radius: var(--radius-inline); }
+/* 読み込めた写真では、名前のラベルは、右上のボタンと同じとき（ポインターを乗せたとき、写真を選んだとき）だけ出す（出したままだと写真の一部が隠れる）。
+   読み込み中と読めなかったときは、どの写真かが分かるよう、出したままにする。 */
+.attachment-image.loaded .file-name { opacity: 0; }
+.attachment-image.loaded.selected .file-name { opacity: 1; }
+@media (hover: hover) { .attachment-image.loaded:hover .file-name { opacity: 1; } }
 /* 下は、左下に重ねる名前のラベル（.file-name）の分だけ空ける。空けないと、読めなかったときの案内の文にラベルが重なる。 */
 .attachment-image .placeholder { padding: 20px 20px 40px; color: var(--muted); text-align: center; }
 .attachment-file { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 8px 8px 8px 12px; background: var(--canvas); }
@@ -1003,7 +1008,16 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .image-viewer-stage img { margin: auto; max-width: 100%; max-height: 100%; border-radius: var(--radius-control); }
 .image-viewer-stage img.can-toggle-size { cursor: zoom-in; }
 .image-viewer.actual-size .image-viewer-stage img { max-width: none; max-height: none; cursor: zoom-out; }
-.image-viewer-close { position: absolute; right: 16px; top: 16px; z-index: 1; width: var(--control-height); height: var(--control-height); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); }
+/* 上の並び（何枚目か、保存、閉じる）と、左右の「前へ」「次へ」。写真の上に重ねるので、名前のラベルと同じ地の色にする。 */
+/* 間の 12px は、指で押す端末で広げた押せる範囲（32px のボタンが 44px）が、隣と重ならない幅。 */
+.image-viewer-bar { position: absolute; right: 16px; top: 16px; z-index: 1; display: flex; align-items: center; gap: 12px; }
+.image-viewer-position { color: var(--caption-text); background: var(--caption-background); font-size: var(--font-size-small); padding: 4px 8px; border-radius: var(--radius-row); font-variant-numeric: tabular-nums; }
+.image-viewer-button { position: relative; width: var(--control-height); height: var(--control-height); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); }
+.image-viewer-button:disabled { opacity: .5; }
+.image-viewer-previous, .image-viewer-next { position: absolute; top: 50%; translate: 0 -50%; z-index: 1; }
+.image-viewer-previous { left: 16px; }
+.image-viewer-next { right: 16px; }
+.image-viewer-message { margin: auto; color: var(--caption-text); text-align: center; }
 /* マウスでは、見た目は小さいまま、つかめる範囲を 28px に広げる（16px の角を狙うのは難しい）。指で押す端末は、下の (pointer: coarse) で広げる。 */
 @media (pointer: fine) {
   .image-resize-handle::before { content: ""; position: absolute; inset: -8px; }
@@ -1376,7 +1390,7 @@ details summary { cursor: pointer; color: var(--accent-text); }
     --touch-area-block: min(0px, calc(50% - var(--touch-target-size) / 2));
   }
   /* 写真の大きさの持ち手と右上のボタンは、写真を選んでいる間だけ見えるので、押せる範囲もその間だけ広げる（見えない持ち手が、写真の角でのスクロールやタップを取らないように）。 */
-  :is(.icon-button, .tool, .phone-back, .chips .chip, .tabbar button, .choice.swatch, .footnote-number, .ProseMirror .section-zoom, .attachment-image.selected .image-resize-handle, .attachment-image.selected .image-action-button, .image-viewer-close,
+  :is(.icon-button, .tool, .phone-back, .chips .chip, .tabbar button, .choice.swatch, .footnote-number, .ProseMirror .section-zoom, .attachment-image.selected .image-resize-handle, .attachment-image.selected .image-action-button, .image-viewer-button,
     .primary-button, .secondary-button, .danger-button, .text-button, .segmented button, .sync-line, .search-scope, summary, label.checkbox-line,
     .ProseMirror ul[data-type="taskList"] li > label)::before,
   :is(.ProseMirror .fold-toggle, input[type="checkbox"].switch)::after { content: ""; position: absolute; inset: var(--touch-area-inset, -8px); }
