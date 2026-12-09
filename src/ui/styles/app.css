@@ -15,6 +15,7 @@
      帯の濃さは、真っ白な写真の上でも白い文字が 4.5:1 を超える量（.35 では 2.4:1 まで落ちた）。 */
   --caption-text: #fff;
   --caption-background: rgba(0, 0, 0, .6);
+  --image-viewer-backdrop: rgba(0, 0, 0, .82);
   /* PC の画面の右に出す、AI のチャットの欄の幅。 */
   --ai-chat-width: 380px;
   /* 角丸は、部品の役割ごとに 1 つの値にする（値は案C の試作から: 行とアイコンのボタン 6px、ボタンと入力欄 8px、カード 10px）。 */
@@ -978,19 +979,30 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .attachment-image.ProseMirror-selectednode { outline: 2px solid var(--accent); }
 /* 読み込めた写真と、幅を決めた写真は、枠を写真の幅に合わせて列の中央に置く。枠の地の色が写真の横に出ないようにし、
    右下の持ち手を写真の角に置く（列より狭い写真で、持ち手が写真から離れた列の端に出ると、つかんだ所と写真の端がずれる）。
-   最小の幅の 40px は、アイコンのような小さい写真でも、右上の保存のボタン（28px と、左右の 6px ずつ）が枠の外に切れない幅。 */
-.attachment-image:is(.loaded, .sized) { width: fit-content; min-width: 40px; max-width: 100%; margin-left: auto; margin-right: auto; }
+   最小の幅の 72px は、アイコンのような小さい写真でも、右上のボタンの並び（28px が 2 つ、間の 4px、左右の 6px ずつ）が枠の外に切れない幅。 */
+.attachment-image:is(.loaded, .sized) { width: fit-content; min-width: 72px; max-width: 100%; margin-left: auto; margin-right: auto; }
 .attachment-image.sized img { max-width: 100%; }
 /* 写真の右下の、大きさを変える持ち手。ポインターを乗せたときと、写真を選んだときに出す（スマホは選んだとき）。 */
 .image-resize-handle { position: absolute; right: 6px; bottom: 6px; width: 16px; height: 16px; border-radius: var(--radius-inline); background: var(--panel); border: 2px solid var(--accent); cursor: nwse-resize; opacity: 0; touch-action: none; }
 .attachment-image:hover .image-resize-handle, .attachment-image.selected .image-resize-handle, .image-resize-handle:focus-visible { opacity: 1; }
-/* 写真の右上の、ファイルとして保存するボタン。写真の上でも見えるよう、名前のラベルと同じ地の色にする。
-   .icon-button にはしない（指で押す端末では .icon-button が position: relative になり、写真の角に置けない）。
+/* 写真の右上のボタンの並び（拡大、保存）。写真の上でも見えるよう、名前のラベルと同じ地の色にする。
+   .icon-button にはしない（.icon-button は、ポインターを乗せると地の色が画面の部品の色になり、写真の上で見えにくい）。
    見えていない間は押せなくする（見えないボタンが、写真の角のタップを取って保存を始めないように）。
    指で押す端末では、タップでも :hover になるので、持ち手と同じく写真を選んでいる間だけ出す。 */
-.image-save-button { position: absolute; right: 6px; top: 6px; width: var(--control-height-compact); height: var(--control-height-compact); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); opacity: 0; pointer-events: none; }
-.attachment-image.selected .image-save-button, .image-save-button:focus-visible { opacity: 1; pointer-events: auto; }
-@media (hover: hover) { .attachment-image:hover .image-save-button { opacity: 1; pointer-events: auto; } }
+.image-actions { position: absolute; right: 6px; top: 6px; display: flex; gap: var(--image-actions-gap); opacity: 0; pointer-events: none; --image-actions-gap: 4px; }
+.image-action-button { position: relative; width: var(--control-height-compact); height: var(--control-height-compact); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); }
+.attachment-image.selected .image-actions, .image-actions:focus-within { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .attachment-image:hover .image-actions { opacity: 1; pointer-events: auto; } }
+/* 写真を大きく出すダイアログ。枠を画面いっぱいの透明な台にし、写真だけを見せる。
+   後ろの画面は、ほかのダイアログより濃く隠す（後ろの文字が写真の周りに見えると、写真が見づらい）。 */
+.dialog-backdrop:has(> .image-viewer) { background: var(--image-viewer-backdrop); }
+.dialog.image-viewer { --dialog-width: 100%; height: 100%; padding: 0; background: none; border: none; box-shadow: none; overflow: hidden; }
+/* 写真は margin: auto で中央に置く（place-items の中央寄せだと、原寸で台より大きい写真の左と上が切れて、スクロールしても見えない）。 */
+.image-viewer-stage { flex: 1; min-height: 0; display: flex; overflow: auto; }
+.image-viewer-stage img { margin: auto; max-width: 100%; max-height: 100%; border-radius: var(--radius-control); }
+.image-viewer-stage img.can-toggle-size { cursor: zoom-in; }
+.image-viewer.actual-size .image-viewer-stage img { max-width: none; max-height: none; cursor: zoom-out; }
+.image-viewer-close { position: absolute; right: 16px; top: 16px; z-index: 1; width: var(--control-height); height: var(--control-height); border-radius: var(--radius-row); display: grid; place-items: center; background: var(--caption-background); color: var(--caption-text); }
 /* マウスでは、見た目は小さいまま、つかめる範囲を 28px に広げる（16px の角を狙うのは難しい）。指で押す端末は、下の (pointer: coarse) で広げる。 */
 @media (pointer: fine) {
   .image-resize-handle::before { content: ""; position: absolute; inset: -8px; }
@@ -1362,8 +1374,8 @@ details summary { cursor: pointer; color: var(--accent-text); }
     /* 縦の中心をそろえたまま、高さが --touch-target-size に届かない分だけ上下に広げる（届いていれば広げない）。高さがまちまちな部品に使う。 */
     --touch-area-block: min(0px, calc(50% - var(--touch-target-size) / 2));
   }
-  /* 写真の大きさの持ち手と保存のボタンは、写真を選んでいる間だけ見えるので、押せる範囲もその間だけ広げる（見えない持ち手が、写真の角でのスクロールやタップを取らないように）。 */
-  :is(.icon-button, .tool, .phone-back, .chips .chip, .tabbar button, .choice.swatch, .footnote-number, .ProseMirror .section-zoom, .attachment-image.selected .image-resize-handle, .attachment-image.selected .image-save-button,
+  /* 写真の大きさの持ち手と右上のボタンは、写真を選んでいる間だけ見えるので、押せる範囲もその間だけ広げる（見えない持ち手が、写真の角でのスクロールやタップを取らないように）。 */
+  :is(.icon-button, .tool, .phone-back, .chips .chip, .tabbar button, .choice.swatch, .footnote-number, .ProseMirror .section-zoom, .attachment-image.selected .image-resize-handle, .attachment-image.selected .image-action-button, .image-viewer-close,
     .primary-button, .secondary-button, .danger-button, .text-button, .segmented button, .sync-line, .search-scope, summary, label.checkbox-line,
     .ProseMirror ul[data-type="taskList"] li > label)::before,
   :is(.ProseMirror .fold-toggle, input[type="checkbox"].switch)::after { content: ""; position: absolute; inset: var(--touch-area-inset, -8px); }
@@ -1373,6 +1385,8 @@ details summary { cursor: pointer; color: var(--accent-text); }
   /* 文字のボタン（高さ 32px の --control-height など）と、文字の行（開閉の行、チェックの行）は、上下だけ広げる。横は文字の幅で足りる。 */
   :is(.primary-button, .secondary-button, .danger-button, .text-button, .segmented button, .sync-line, .search-scope, summary, label.checkbox-line) { --touch-area-inset: var(--touch-area-block) 0; }
   /* 文字の行の高さはブラウザで違う（WebKit は 21px）ので、高さを決めてから上下に 10px ずつ広げる。 */
+  /* 写真の右上のボタンは間が 4px なので、横に広げるのは間の半分までにする（隣のボタンの範囲に重ねない）。 */
+  .image-action-button { --touch-area-inset: -8px calc(var(--image-actions-gap) / -2); }
   .phone-back { --touch-area-inset: -10px -8px; min-height: 24px; }
   /* チップの帯は縦にも切り取るので、広げた範囲が入るよう帯の上下に余白を取り、その分だけ上へ寄せて位置を保つ。 */
   .chips { padding-top: 8px; margin-top: -8px; }
@@ -1435,7 +1449,7 @@ details summary { cursor: pointer; color: var(--accent-text); }
   .document { max-width: none; padding: 0; }
   /* 段組みの左右の負の余白は、本文の余白に重ねて前後の段落と文字の左端をそろえるため。紙には本文の余白が無いので、はみ出す。 */
   .ProseMirror .columns { margin-left: 0; margin-right: 0; }
-  .section-zoom, .selection-toolbar, .web-link-popover, .block-insert-button, .image-resize-handle, .image-save-button, .sidebar, .tabs-bar, .editor-bar, .find-bar, .outline, .backlinks, .block-drag-handle, .ai-chat, .phone-top, .tabbar, .fab, .menu, .dialog-backdrop, .trash-banner, .form-error, .progress-status,
+  .section-zoom, .selection-toolbar, .web-link-popover, .block-insert-button, .image-resize-handle, .image-actions, .sidebar, .tabs-bar, .editor-bar, .find-bar, .outline, .backlinks, .block-drag-handle, .ai-chat, .phone-top, .tabbar, .fab, .menu, .dialog-backdrop, .trash-banner, .form-error, .progress-status,
   .document-meta .unsynced, .update-chip, .attachment-file button { display: none !important; }
   .search-match, .search-match.active { background: none; color: inherit; }
   .ProseMirror p.empty-column::before { content: none; }

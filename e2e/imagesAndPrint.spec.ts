@@ -57,14 +57,39 @@ test("貼った写真は、右上のボタンから同じ中身のファイル�
 
   const saveButton = page.getByRole("button", { name: "IMG_0003.jpgを保存" });
   // ボタンは、写真にポインターを乗せると出る。
-  await expect(saveButton).toHaveCSS("opacity", "0");
+  await expect(page.locator(".image-actions")).toHaveCSS("opacity", "0");
   await page.locator(".attachment-image img").hover();
-  await expect(saveButton).toHaveCSS("opacity", "1");
+  await expect(page.locator(".image-actions")).toHaveCSS("opacity", "1");
   const download = page.waitForEvent("download");
   await saveButton.click();
   const saved = await download;
   expect(saved.suggestedFilename()).toBe("IMG_0003.jpg");
   expect(await readFile(await saved.path())).toEqual(photo);
+});
+
+test("貼った写真は、右上のボタンから画面いっぱいに出せる。画面より大きい写真は、押すと原寸になる", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0004.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 3000, 2000) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(3000);
+  const shownWidthInNote = (await page.locator(".attachment-image img").boundingBox())!.width;
+
+  await page.locator(".attachment-image img").hover();
+  await page.getByRole("button", { name: "IMG_0004.jpgを拡大" }).click();
+  const viewer = page.getByRole("dialog", { name: "IMG_0004.jpgを拡大" });
+  const enlarged = viewer.getByRole("img");
+  // 画面に収まる大きさで、本文の中より大きく出る。
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeGreaterThan(shownWidthInNote);
+  expect((await enlarged.boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  await enlarged.click();
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBe(3000);
+  await enlarged.click();
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  // Escape が本文に届いて、選んでいた写真が消えたりしていない。
+  await expect(page.locator(".attachment-image img")).toBeVisible();
 });
 
 test("「毎回確認」では、小さくするか元のままかを選べる。もう小さい写真は縮めない", async ({ page }) => {
