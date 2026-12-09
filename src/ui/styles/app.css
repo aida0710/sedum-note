@@ -1004,10 +1004,12 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .dialog-backdrop:has(> .image-viewer) { background: var(--image-viewer-backdrop); }
 .dialog.image-viewer { --dialog-width: 100%; height: 100%; padding: 0; background: none; border: none; box-shadow: none; overflow: hidden; }
 /* 写真は margin: auto で中央に置く（place-items の中央寄せだと、原寸で台より大きい写真の左と上が切れて、スクロールしても見えない）。 */
-.image-viewer-stage { flex: 1; min-height: 0; display: flex; overflow: auto; }
+/* touch-action: 1 本指のスクロールはブラウザに任せ、2 本指のピンチは imageZoomGestures.ts が読む（ページごと拡大させない）。 */
+.image-viewer-stage { flex: 1; min-height: 0; display: flex; overflow: auto; touch-action: pan-x pan-y; }
 .image-viewer-stage img { margin: auto; max-width: 100%; max-height: 100%; border-radius: var(--radius-control); }
 .image-viewer-stage img.can-toggle-size { cursor: zoom-in; }
-.image-viewer.actual-size .image-viewer-stage img { max-width: none; max-height: none; cursor: zoom-out; }
+/* 拡大している間の幅は、ImageViewerDialog.tsx が style で決める。 */
+.image-viewer.zoomed .image-viewer-stage img { max-width: none; max-height: none; cursor: zoom-out; }
 /* 上の並び（何枚目か、保存、閉じる）と、左右の「前へ」「次へ」。写真の上に重ねるので、名前のラベルと同じ地の色にする。 */
 /* 間の 12px は、指で押す端末で広げた押せる範囲（32px のボタンが 44px）が、隣と重ならない幅。 */
 .image-viewer-bar { position: absolute; right: 16px; top: 16px; z-index: 1; display: flex; align-items: center; gap: 12px; }

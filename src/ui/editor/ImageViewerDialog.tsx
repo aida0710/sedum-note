@@ -1,5 +1,6 @@
 // 本文に貼った写真を、画面いっぱいに大きく出すダイアログ。
 // 最初は画面に収まる大きさで出す。画面より大きい写真は、押すと原寸になり（押した所を中心に、スクロールで見る）、もう一度押すと戻る。
+// 指 2 本のピンチと、Ctrl＋ホイールでも、その場所を中心に拡大・縮小できる（imageZoomGestures.ts）。
 // 本文に写真が複数あれば、左右のボタンか ← → で前後の写真へ送れる。上のボタンで、出している写真を保存できる。
 // 写真の外を押すか、閉じるボタンか、Escape で閉じる。
 
@@ -12,6 +13,7 @@ import { ModalDialog } from "../shared/ModalDialog";
 import { useAttachmentUrl } from "./attachmentReader";
 import { attachmentSaveName } from "./attachmentSaveName";
 import { AttachmentUnavailable } from "./AttachmentUnavailable";
+import { listenForZoomGestures, type ZoomChange } from "./imageZoomGestures";
 import { type AttachmentToSave, useAttachmentSaveWithToast } from "./useAttachmentSave";
 
 type ImageViewerDialogProps = {
@@ -21,8 +23,12 @@ type ImageViewerDialogProps = {
   onClose: () => void;
 };
 
-// 原寸にするときに押した所。写真の中での割合と、台の中での位置（px）。原寸にしたあと、同じ所が指の下に残るように送る。
-type ActualSizeAnchor = { xFraction: number; yFraction: number; stageX: number; stageY: number };
+// 拡大している写真の幅（px）と、拡大の中心。中心は、写真の中での割合と、台の中での位置（px）で持ち、
+// 幅を変えたあとも、同じ所が指やポインターの下に残るように送る。fitWidth は、画面に収めたときの幅（これより小さくはしない）。
+type Zoom = { width: number; fitWidth: number; xFraction: number; yFraction: number; stageX: number; stageY: number };
+
+// ピンチとホイールで拡大できる上限（原寸の何倍までか）。
+const MAX_ZOOM_OVER_ACTUAL_SIZE = 3;
 
 export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewerDialogProps) {
   const [index, setIndex] = useState(initialIndex);
@@ -30,8 +36,9 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
   const image = useAttachmentUrl(shown.attachmentId, shown.mimeType);
   const save = useAttachmentSaveWithToast(shown);
   const name = attachmentSaveName(shown);
-  const [actualSizeAnchor, setActualSizeAnchor] = useState<ActualSizeAnchor | null>(null);
-  const showsActualSize = actualSizeAnchor !== null;
+  // 画面に収めた大きさで出している間は null。
+  const [zoom, setZoom] = useState<Zoom | null>(null);
+  const isZoomed = zoom !== null;
   // 画面に収めると縮む写真か。縮まない写真は、原寸にしても変わらないので、切り替えを付けない。
   const [isLargerThanScreen, setIsLargerThanScreen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -39,7 +46,7 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
 
   const showImageAt = (nextIndex: number) => {
     setIndex(nextIndex);
-    setActualSizeAnchor(null);
+    setZoom(null);
     setIsLargerThanScreen(false);
   };
   const hasPrevious = index > 0;
@@ -61,37 +68,67 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
   useLayoutEffect(() => {
     const stage = stageRef.current;
     const imageElement = imageRef.current;
-    if (actualSizeAnchor === null || !stage || !imageElement) {
+    if (zoom === null || !stage || !imageElement) {
       return;
     }
-    stage.scrollLeft = actualSizeAnchor.xFraction * imageElement.offsetWidth - actualSizeAnchor.stageX;
-    stage.scrollTop = actualSizeAnchor.yFraction * imageElement.offsetHeight - actualSizeAnchor.stageY;
-  }, [actualSizeAnchor]);
+    stage.scrollLeft = zoom.xFraction * imageElement.offsetWidth - zoom.stageX;
+    stage.scrollTop = zoom.yFraction * imageElement.offsetHeight - zoom.stageY;
+  }, [zoom]);
 
-  const toggleActualSize = (event: ReactMouseEvent<HTMLImageElement>) => {
+  // 画面の位置 (clientX, clientY) を中心に、写真の幅を width にする。画面に収めた幅まで戻ったら、収めた表示に戻す。
+  const zoomTo = ({ width, clientX, clientY }: { width: number; clientX: number; clientY: number }) => {
     const stage = stageRef.current;
-    if (!isLargerThanScreen || !stage) {
+    const imageElement = imageRef.current;
+    if (!stage || !imageElement) {
       return;
     }
-    if (showsActualSize) {
-      setActualSizeAnchor(null);
-      return;
-    }
-    const imageBox = event.currentTarget.getBoundingClientRect();
+    const imageBox = imageElement.getBoundingClientRect();
     const stageBox = stage.getBoundingClientRect();
-    setActualSizeAnchor({
-      xFraction: (event.clientX - imageBox.left) / imageBox.width,
-      yFraction: (event.clientY - imageBox.top) / imageBox.height,
-      stageX: event.clientX - stageBox.left,
-      stageY: event.clientY - stageBox.top,
+    setZoom((current) => {
+      const fitWidth = current?.fitWidth ?? imageBox.width;
+      const maxWidth = Math.max(fitWidth, imageElement.naturalWidth * MAX_ZOOM_OVER_ACTUAL_SIZE);
+      const clampedWidth = Math.min(width, maxWidth);
+      if (clampedWidth <= fitWidth) {
+        return null;
+      }
+      return {
+        width: clampedWidth, fitWidth,
+        xFraction: (clientX - imageBox.left) / imageBox.width,
+        yFraction: (clientY - imageBox.top) / imageBox.height,
+        stageX: clientX - stageBox.left,
+        stageY: clientY - stageBox.top,
+      };
     });
   };
+  // 写真が変わるたびに登録し直さないよう、いつも最新の zoomTo を呼ぶ。
+  const zoomToRef = useRef(zoomTo);
+  zoomToRef.current = zoomTo;
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) {
+      return;
+    }
+    return listenForZoomGestures(stage, ({ ratio, clientX, clientY }: ZoomChange) => {
+      const imageElement = imageRef.current;
+      if (imageElement) {
+        zoomToRef.current({ width: imageElement.getBoundingClientRect().width * ratio, clientX, clientY });
+      }
+    });
+  }, []);
 
-  const sizeToggleLabel = translate(showsActualSize ? "editor.imageFitToScreen" : "editor.imageActualSize");
+  const toggleActualSize = (event: ReactMouseEvent<HTMLImageElement>) => {
+    if (isZoomed) {
+      setZoom(null);
+    } else if (isLargerThanScreen) {
+      zoomTo({ width: event.currentTarget.naturalWidth, clientX: event.clientX, clientY: event.clientY });
+    }
+  };
+
+  const sizeToggleLabel = translate(isZoomed ? "editor.imageFitToScreen" : "editor.imageActualSize");
   const saveLabel = translate("editor.saveFile", { name });
   // 本文の中に置くと、本文の幅や変形の影響を受け、キーの操作が本文にも届くので、画面の直下に出す。
   return createPortal(
-    <ModalDialog label={translate("editor.enlargeImage", { name })} className={`image-viewer${showsActualSize ? " actual-size" : ""}`} onClose={onClose}>
+    <ModalDialog label={translate("editor.enlargeImage", { name })} className={`image-viewer${isZoomed ? " zoomed" : ""}`} onClose={onClose}>
       <div className="image-viewer-bar">
         {images.length > 1 && <span className="image-viewer-position">{translate("editor.imagePosition", { current: index + 1, total: images.length })}</span>}
         <button type="button" className="image-viewer-button" disabled={save.busy || image.state !== "ready"} aria-label={saveLabel} title={saveLabel} onClick={() => void save.run()}>
@@ -114,8 +151,9 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
       <div ref={stageRef} className="image-viewer-stage" onClick={(event) => event.target === event.currentTarget && onClose()}>
         {image.state === "ready" && (
           <img ref={imageRef} key={shown.attachmentId} src={image.url} alt={name} draggable={false}
-            className={isLargerThanScreen ? "can-toggle-size" : undefined}
-            title={isLargerThanScreen ? sizeToggleLabel : undefined}
+            className={isLargerThanScreen || isZoomed ? "can-toggle-size" : undefined}
+            title={isLargerThanScreen || isZoomed ? sizeToggleLabel : undefined}
+            style={isZoomed ? { width: zoom.width } : undefined}
             onLoad={(event) => setIsLargerThanScreen(event.currentTarget.naturalWidth > event.currentTarget.clientWidth)}
             onClick={toggleActualSize} />
         )}

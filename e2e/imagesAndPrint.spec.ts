@@ -161,6 +161,57 @@ test("原寸にすると、押した所が同じ位置に残る", async ({ page 
   expect(Math.abs(actual.y + 3000 * 0.7 - pressed.y)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
 });
 
+test("拡大した表示では、Ctrl＋ホイールで、ポインターの所を中心に拡大・縮小できる", async ({ page }) => {
+  await openNewNote(page);
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0008.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 4000, 3000) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(4000);
+  await page.locator(".attachment-image img").dblclick();
+  const enlarged = page.getByRole("dialog").getByRole("img");
+  await expect(enlarged).toHaveClass("can-toggle-size");
+  const fitted = (await enlarged.boundingBox())!;
+  const pointer = { x: fitted.x + fitted.width * 0.25, y: fitted.y + fitted.height * 0.5 };
+  await page.mouse.move(pointer.x, pointer.y);
+
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -300);
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeGreaterThan(fitted.width * 1.5);
+  const zoomed = (await enlarged.boundingBox())!;
+  expect(Math.abs(zoomed.x + zoomed.width * 0.25 - pointer.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+  expect(Math.abs(zoomed.y + zoomed.height * 0.5 - pointer.y)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+
+  // 画面に収めた大きさより小さくはならない。
+  await page.mouse.wheel(0, 2000);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBe(fitted.width);
+});
+
+test("拡大した表示では、指 2 本のピンチで拡大できる", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "指 2 本のタッチは、Chromium の DevTools の口からしか送れない");
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })).newPage();
+  await startLocalVault(page);
+  await page.getByRole("button", { name: "メモを作成" }).first().click();
+  await page.locator('input[type="file"][accept="image/*"]:not([capture])').first().setInputFiles({ name: "IMG_0009.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 1600, 1200) });
+  await expect.poll(() => attachedImageWidth(page)).toBe(1600);
+  await page.locator(".attachment-image img").tap();
+  await page.getByRole("button", { name: "IMG_0009.jpgを拡大" }).tap();
+  const enlarged = page.getByRole("dialog").getByRole("img");
+  await expect(enlarged).toHaveClass("can-toggle-size");
+  const fitted = (await enlarged.boundingBox())!;
+  const center = { x: fitted.x + fitted.width / 2, y: fitted.y + fitted.height / 2 };
+
+  const devTools = await page.context().newCDPSession(page);
+  const touchAt = (spread: number) => [{ x: center.x - spread, y: center.y, id: 0 }, { x: center.x + spread, y: center.y, id: 1 }];
+  await devTools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchAt(40) });
+  for (const spread of [60, 80, 100, 120]) {
+    await devTools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchAt(spread) });
+  }
+  await devTools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // 指の間が 3 倍に開いたので、写真もおよそ 3 倍になる。
+  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeGreaterThan(fitted.width * 2.5);
+  const zoomed = (await enlarged.boundingBox())!;
+  expect(Math.abs(zoomed.x + zoomed.width / 2 - center.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+});
+
 test("読み込めた写真の名前のラベルは、ポインターを乗せたときだけ出る", async ({ page }) => {
   await openNewNote(page);
   await page.locator('input[type="file"][accept="image/*"]:not([capture])').setInputFiles({ name: "IMG_0007.jpg", mimeType: "image/jpeg", buffer: await largePhoto(page, 800, 600) });
