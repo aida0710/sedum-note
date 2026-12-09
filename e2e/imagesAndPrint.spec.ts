@@ -197,19 +197,42 @@ test("拡大した表示では、指 2 本のピンチで拡大できる", async
   const enlarged = page.getByRole("dialog").getByRole("img");
   await expect(enlarged).toHaveClass("can-toggle-size");
   const fitted = (await enlarged.boundingBox())!;
-  const center = { x: fitted.x + fitted.width / 2, y: fitted.y + fitted.height / 2 };
 
   const devTools = await page.context().newCDPSession(page);
-  const touchAt = (spread: number) => [{ x: center.x - spread, y: center.y, id: 0 }, { x: center.x + spread, y: center.y, id: 1 }];
-  await devTools.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchAt(40) });
-  for (const spread of [60, 80, 100, 120]) {
-    await devTools.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchAt(spread) });
-  }
-  await devTools.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  // 指の間が 3 倍に開いたので、写真もおよそ 3 倍になる。
-  await expect.poll(async () => (await enlarged.boundingBox())!.width).toBeGreaterThan(fitted.width * 2.5);
+  // 画面の (x, y) を中心に、左右に spread ずつ離した 2 本の指。
+  const fingersAround = (point: { x: number; y: number }, spread: number) => [{ x: point.x - spread, y: point.y, id: 0 }, { x: point.x + spread, y: point.y, id: 1 }];
+  const sendTouch = (type: "touchStart" | "touchMove" | "touchEnd", touchPoints: Array<{ x: number; y: number; id: number }>) =>
+    devTools.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const widthOfEnlarged = async () => (await enlarged.boundingBox())!.width;
+
+  // 写真の中央から外れた所（横 30%、縦 40%）で、指の間を 3 倍に開く。動かすたびの描画を待たずに、続けて送る。
+  const firstCenter = { x: fitted.x + fitted.width * 0.3, y: fitted.y + fitted.height * 0.4 };
+  await sendTouch("touchStart", fingersAround(firstCenter, 30));
+  await Promise.all([40, 50, 60, 70, 80, 90].map((spread) => sendTouch("touchMove", fingersAround(firstCenter, spread))));
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBeGreaterThan(fitted.width * 2.8);
+  expect(await widthOfEnlarged()).toBeLessThan(fitted.width * 3.2);
   const zoomed = (await enlarged.boundingBox())!;
-  expect(Math.abs(zoomed.x + zoomed.width / 2 - center.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+  // 横は、指の間の所が同じ位置に残る。縦は、写真が台の高さより低い間は台の中央に置くので、その間の分だけずれる。
+  expect(Math.abs(zoomed.x + zoomed.width * 0.3 - firstCenter.x)).toBeLessThanOrEqual(POSITION_TOLERANCE_PIXELS);
+
+  // 拡大した（スクロールできる）状態から、指を 1 本ずつ置いて、さらに開く。
+  const secondCenter = { x: 200, y: 420 };
+  const [firstFinger, secondFinger] = fingersAround(secondCenter, 50);
+  await sendTouch("touchStart", [firstFinger!]);
+  await sendTouch("touchStart", [firstFinger!, secondFinger!]);
+  await sendTouch("touchMove", fingersAround(secondCenter, 60));
+  await sendTouch("touchMove", fingersAround(secondCenter, 75));
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBeGreaterThan(zoomed.width * 1.4);
+
+  // 指を閉じていくと、画面に収めた大きさで止まる。
+  await sendTouch("touchStart", fingersAround(secondCenter, 150));
+  for (const spread of [100, 60, 30, 10]) {
+    await sendTouch("touchMove", fingersAround(secondCenter, spread));
+  }
+  await sendTouch("touchEnd", []);
+  await expect.poll(widthOfEnlarged).toBe(fitted.width);
 });
 
 test("読み込めた写真の名前のラベルは、ポインターを乗せたときだけ出る", async ({ page }) => {

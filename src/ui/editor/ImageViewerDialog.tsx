@@ -6,7 +6,7 @@
 
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 import { type MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { translate } from "../i18n/translate";
 import { ICON_SIZE } from "../shared/iconSizes";
 import { ModalDialog } from "../shared/ModalDialog";
@@ -37,7 +37,15 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
   const save = useAttachmentSaveWithToast(shown);
   const name = attachmentSaveName(shown);
   // 画面に収めた大きさで出している間は null。
-  const [zoom, setZoom] = useState<Zoom | null>(null);
+  const [zoom, setShownZoom] = useState<Zoom | null>(null);
+  // 最後に決めた拡大（画面に収めたときの幅を、次の操作で読む）。
+  const latestZoom = useRef<Zoom | null>(null);
+  // ピンチやホイールは、続けて何度も来る。次の操作が、描き直す前の古い写真の幅と位置を読まないよう、決めるたびにその場で描き直す
+  // （古い幅に倍率を掛けると指の開きに追いつかず、古い位置から中心を出すと写真がずれる）。
+  const setZoom = (next: Zoom | null) => {
+    latestZoom.current = next;
+    flushSync(() => setShownZoom(next));
+  };
   const isZoomed = zoom !== null;
   // 画面に収めると縮む写真か。縮まない写真は、原寸にしても変わらないので、切り替えを付けない。
   const [isLargerThanScreen, setIsLargerThanScreen] = useState(false);
@@ -84,20 +92,19 @@ export function ImageViewerDialog({ images, initialIndex, onClose }: ImageViewer
     }
     const imageBox = imageElement.getBoundingClientRect();
     const stageBox = stage.getBoundingClientRect();
-    setZoom((current) => {
-      const fitWidth = current?.fitWidth ?? imageBox.width;
-      const maxWidth = Math.max(fitWidth, imageElement.naturalWidth * MAX_ZOOM_OVER_ACTUAL_SIZE);
-      const clampedWidth = Math.min(width, maxWidth);
-      if (clampedWidth <= fitWidth) {
-        return null;
-      }
-      return {
-        width: clampedWidth, fitWidth,
-        xFraction: (clientX - imageBox.left) / imageBox.width,
-        yFraction: (clientY - imageBox.top) / imageBox.height,
-        stageX: clientX - stageBox.left,
-        stageY: clientY - stageBox.top,
-      };
+    const fitWidth = latestZoom.current?.fitWidth ?? imageBox.width;
+    const maxWidth = Math.max(fitWidth, imageElement.naturalWidth * MAX_ZOOM_OVER_ACTUAL_SIZE);
+    const clampedWidth = Math.min(width, maxWidth);
+    if (clampedWidth <= fitWidth) {
+      setZoom(null);
+      return;
+    }
+    setZoom({
+      width: clampedWidth, fitWidth,
+      xFraction: (clientX - imageBox.left) / imageBox.width,
+      yFraction: (clientY - imageBox.top) / imageBox.height,
+      stageX: clientX - stageBox.left,
+      stageY: clientY - stageBox.top,
     });
   };
   // 写真が変わるたびに登録し直さないよう、いつも最新の zoomTo を呼ぶ。
