@@ -5,10 +5,11 @@ import { APP_VERSION } from "./appVersion";
 const platform = vi.hoisted(() => ({ inTauri: true }));
 const updater = vi.hoisted(() => ({ check: vi.fn() }));
 const app = vi.hoisted(() => ({ bundleType: "appimage" }));
+const relaunchApp = vi.hoisted(() => vi.fn());
 
 vi.mock("../platform/runtime", () => ({ isRunningInTauri: () => platform.inTauri }));
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: updater.check }));
-vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: vi.fn() }));
+vi.mock("../platform/relaunchApp", () => ({ relaunchApp }));
 vi.mock("@tauri-apps/api/app", () => ({ BundleType: { Rpm: "rpm" }, getBundleType: async () => app.bundleType }));
 
 const RELEASE_PAGE = "https://github.com/aida0710/sedum-note/releases/tag/v99.0.0";
@@ -36,6 +37,7 @@ describe("新しいバージョンがあるかを確かめる", () => {
     platform.inTauri = true;
     app.bundleType = "appimage";
     updater.check.mockReset();
+    relaunchApp.mockReset();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -50,6 +52,26 @@ describe("新しいバージョンがあるかを確かめる", () => {
     expect(result.kind === "available" && result.update.version).toBe(NEWER);
     expect(result.kind === "available" && result.update.installAndRelaunch).not.toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("その場で入れ替える更新は、入れ替えが済んでから再起動する。入れ替えに失敗したら再起動しない", async () => {
+    const downloadAndInstall = vi.fn();
+    updater.check.mockResolvedValue({ version: NEWER, downloadAndInstall });
+    const result = await checkForUpdate();
+    const installAndRelaunch = result.kind === "available" ? result.update.installAndRelaunch : null;
+
+    downloadAndInstall.mockRejectedValueOnce(new Error("signature mismatch"));
+    await expect(installAndRelaunch?.()).rejects.toThrow("signature mismatch");
+    expect(relaunchApp).not.toHaveBeenCalled();
+
+    let relaunchesBeforeInstalled = -1;
+    downloadAndInstall.mockImplementationOnce(async () => {
+      await Promise.resolve();
+      relaunchesBeforeInstalled = relaunchApp.mock.calls.length;
+    });
+    await installAndRelaunch?.();
+    expect(relaunchesBeforeInstalled).toBe(0);
+    expect(relaunchApp).toHaveBeenCalledOnce();
   });
 
   it("rpm で入れたアプリは、プラグインが見つけても、その場では入れ替えず、自分で入れ直す更新として返す", async () => {

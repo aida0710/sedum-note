@@ -7,8 +7,8 @@
 // どちらも、送るのはアプリの今のバージョンと OS の種類だけで、メモの中身や vault の情報は送らない。
 
 import { BundleType, getBundleType } from "@tauri-apps/api/app";
-import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
+import { relaunchApp } from "../platform/relaunchApp";
 import { isRunningInTauri } from "../platform/runtime";
 import { APP_VERSION } from "./appVersion";
 import { compareVersions } from "./compareVersions";
@@ -67,7 +67,7 @@ async function checkSelfUpdate(): Promise<UpdateCheckResult> {
         manualUpdate: null,
         installAndRelaunch: async () => {
           await update.downloadAndInstall();
-          await relaunch();
+          await relaunchApp();
         },
       },
     };
