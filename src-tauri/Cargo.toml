@@ -43,4 +43,3 @@ tauri = { version = "2.12.5", features = ["tray-icon"] }
 tauri-plugin-updater = "2.14"
 # MCP の窓口（src/mcp_gateway.rs）の HTTP の待ち受け。
 tiny_http = "0.12"
-tauri-plugin-process = "2.4"

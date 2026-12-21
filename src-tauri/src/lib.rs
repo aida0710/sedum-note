@@ -2,6 +2,8 @@
 mod mcp_gateway;
 #[cfg(desktop)]
 mod printing;
+#[cfg(desktop)]
+mod relaunch;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 mod resident;
 #[cfg(all(desktop, feature = "update-rehearsal"))]
@@ -16,15 +18,16 @@ const MAIN_WINDOW_LABEL: &str = "main";
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
-  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口と印刷）。Android のアプリは、裏に回ると
-  // 止められるので窓口を開けず、印刷の画面を出す手段も無い。常駐は、Windows と Mac にだけある。
+  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動）。Android のアプリは、
+  // 裏に回ると止められるので窓口を開けず、印刷の画面を出す手段も無く、自分を更新しない。常駐は、Windows と Mac にだけある。
   #[cfg(all(desktop, not(any(target_os = "windows", target_os = "macos"))))]
   let builder = builder.manage(mcp_gateway::McpGatewayState::default()).invoke_handler(tauri::generate_handler![
     mcp_gateway::mcp_start,
     mcp_gateway::mcp_stop,
     mcp_gateway::mcp_set_token,
     mcp_gateway::mcp_respond,
-    printing::print_window
+    printing::print_window,
+    relaunch::relaunch_app
   ]);
   #[cfg(any(target_os = "windows", target_os = "macos"))]
   let builder = builder
@@ -37,6 +40,7 @@ pub fn run() {
       mcp_gateway::mcp_set_token,
       mcp_gateway::mcp_respond,
       printing::print_window,
+      relaunch::relaunch_app,
       resident::set_resident
     ]);
   let app = builder
@@ -50,7 +54,6 @@ pub fn run() {
       #[cfg(desktop)]
       {
         app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
-        app.handle().plugin(tauri_plugin_process::init())?;
         if let Some(main_window) = tauri::Manager::get_webview_window(app, MAIN_WINDOW_LABEL) {
           window_fit::fit_into_work_area(&main_window);
         }

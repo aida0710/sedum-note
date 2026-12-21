@@ -202,7 +202,12 @@ jobs:
           ffmpeg -loglevel error -y -f x11grab -video_size 1280x820 -i :99 -frames:v 1 linux-first-screen.png
           cat linux-app.log
           pgrep -x sedum-note
-      # 更新の予行。古いバージョン（0.0.1）のアプリを作り、上で組み立てた AppImage へ実際に更新させる。
+      # macOS の更新の予行。更新のあとに開き直したアプリが、Dock に固定したアイコンのまま 1 つだけ動いていることも確かめる。
+      # Linux の予行と同じく、リリースのタグと手で起動したときだけ流す。
+      - name: Rehearse an update from an older version
+        if: matrix.name == 'macOS' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+        run: scripts/ci/rehearse-macos-update.sh "$(find src-tauri/target/*-apple-darwin/release/bundle/macos -name '*.app.tar.gz')"
+      # Linux の更新の予行。古いバージョン（0.0.1）のアプリを作り、上で組み立てた AppImage へ実際に更新させる。
       # 更新元はこのランナーの中の HTTP サーバーにし、latest.json はリリースと同じスクリプトで書く。
       # 古いバージョンには、起動したらすぐ更新して終わる仕掛け（update-rehearsal）を入れる。
       # 署名の検証は配布するものと同じ公開鍵で行うので、署名が合わなければここで落ちる。
