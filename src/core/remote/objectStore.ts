@@ -61,6 +61,16 @@ export class ObjectStoreError extends Error {
   }
 }
 
+// 応答の本文（response.text() など）を受け取る。途中で回線が切れたときの失敗は環境によって違う（ブラウザは TypeError、
+// アプリは Rust の側の英語の文字列）ので、応答が来る前に切れたときと同じ「届かない」にそろえる。
+export async function receiveBody<Body>(body: Promise<Body>): Promise<Body> {
+  try {
+    return await body;
+  } catch (error) {
+    throw new ObjectStoreError("unreachable", `the connection was lost while receiving the response: ${String(error)}`);
+  }
+}
+
 // S3 の ETag は引用符付きで返る。一覧と PUT の応答で比べられるように外す。
 export function normalizeEtag(etag: string): string {
   return etag.replace(/^W\//, "").replace(/^"|"$/g, "");

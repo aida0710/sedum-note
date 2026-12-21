@@ -3,7 +3,8 @@
 //
 // 考え方は sshc の自動同期に合わせている。
 // - 自動で流すかどうかは利用者が決める。オフでも「今すぐ同期」は使える
-// - 失敗は黙って繰り返さず、理由を見せる。続けて失敗する間は、間隔を延ばして同期先を叩きすぎない
+// - 失敗は黙って繰り返さず、理由を見せる。一瞬の失敗はすぐやり直して直し、続けて失敗する間は、間隔を延ばして
+//   同期先を叩きすぎない
 // - 待っても直らない失敗（認証情報が違う、同期先が別のものになった、アプリが古い）は、利用者が
 //   直すまで自動では繰り返さない
 
@@ -14,6 +15,8 @@ import type { SyncEngine, SyncProgress } from "./syncEngine";
 export const PUSH_DELAY_MILLISECONDS = 2_000;
 // ほかのデバイスの変更を拾う間隔。S3 の一覧の要求は 1 回あたり数百件の記録で 1 往復。
 export const POLL_INTERVAL_MILLISECONDS = 60_000;
+// 失敗のあと、最初にやり直すまでの時間。スリープから戻った直後や回線の切り替わりの失敗は、数秒で直ることが多い。
+export const FIRST_RETRY_DELAY_MILLISECONDS = 5_000;
 // 続けて失敗している間の、間隔の上限。失敗のたびに倍にして、ここで止める。
 export const MAX_RETRY_INTERVAL_MILLISECONDS = 5 * 60_000;
 
@@ -131,9 +134,12 @@ export class AutoSync {
     }
   }
 
-  // 次に同期先を見にいくまでの時間。失敗が続く間は、倍にしていく。
+  // 次に同期先を見にいくまでの時間。失敗のあとはすぐやり直し、失敗が続く間は、倍にしていく。
   #nextPollDelay(): number {
-    return Math.min(POLL_INTERVAL_MILLISECONDS * 2 ** this.#consecutiveFailures, MAX_RETRY_INTERVAL_MILLISECONDS);
+    if (this.#consecutiveFailures === 0) {
+      return POLL_INTERVAL_MILLISECONDS;
+    }
+    return Math.min(FIRST_RETRY_DELAY_MILLISECONDS * 2 ** (this.#consecutiveFailures - 1), MAX_RETRY_INTERVAL_MILLISECONDS);
   }
 
   #clearPollTimer(): void {
