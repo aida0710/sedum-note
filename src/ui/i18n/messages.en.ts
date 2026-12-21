@@ -130,6 +130,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "error.storage.unreachable": "Cannot reach the storage. Check that the endpoint is correct and that you are online.",
   "error.storage.unreachableFromBrowser": "Cannot reach the storage. Check that the endpoint is correct and that CORS is set up on the bucket (the settings are under “Bucket CORS settings”).",
   "error.storage.forbidden": "The storage denied access. Check the credentials and their permissions.",
+  "error.storage.request_time_skewed": "The storage refused the request because its time is too far from the actual time. If this device just woke from sleep, the next sync fixes this. If it keeps happening, check the date and time on this device.",
   "error.storage.bucket_not_found": "The bucket was not found. Check the bucket name and the region.",
   "error.storage.etag_hidden": "Add ETag to ExposeHeaders in the bucket’s CORS settings.",
   "error.storage.etag_missing": "The WebDAV server does not return ETags. Use a server that supports ETags.",

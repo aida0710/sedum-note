@@ -128,6 +128,7 @@ export const japaneseMessages = {
   "error.storage.unreachable": "ストレージに接続できません。エンドポイントが正しいか、ネットワークに接続しているかを確認してください。",
   "error.storage.unreachableFromBrowser": "ストレージに接続できません。エンドポイントが正しいか、バケットにCORSを設定してあるかを確認してください（設定内容は「バケットのCORS設定」にあります）。",
   "error.storage.forbidden": "ストレージへのアクセスが拒否されました。認証情報と権限を確認してください。",
+  "error.storage.request_time_skewed": "送信した時刻が実際の時刻と離れているため、ストレージに拒否されました。スリープから復帰した直後なら、次の同期で直ります。続く場合は、このデバイスの日付と時刻を確認してください。",
   "error.storage.bucket_not_found": "バケットが見つかりません。バケット名とリージョンを確認してください。",
   "error.storage.etag_hidden": "バケットのCORS設定で、ExposeHeadersにETagを追加してください。",
   "error.storage.etag_missing": "WebDAVサーバーがETagを返していません。ETagに対応したサーバーを使ってください。",
