@@ -42,6 +42,9 @@ export type ObjectStoreFailureReason =
   | "unreachable"
   // 認証情報が違う、または権限が無い。
   | "forbidden"
+  // 要求に付けた時刻が、ストレージの時計から離れすぎている（S3 の上限は 15 分）。送る途中でスリープに入り、戻ってから
+  // 届いたときに起きる。このデバイスの時計が大きくずれているときも、こうなる。
+  | "request_time_skewed"
   | "bucket_not_found"
   // 応答に ETag が無い。CORS の ExposeHeaders に ETag が無いときに起きる。
   | "etag_hidden"

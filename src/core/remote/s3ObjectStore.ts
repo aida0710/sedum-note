@@ -147,6 +147,10 @@ async function throwUnlessOk(response: Response, subject: string): Promise<void>
   // 本文は読み捨てる。断られた理由は状態コードと S3 のエラーコードで分ける。
   const text = await response.text().catch(() => "");
   const code = /<Code>([^<]+)<\/Code>/.exec(text)?.[1] ?? "";
+  // 認証情報の間違いと同じ 403 で返るので、先に分ける。
+  if (code === "RequestTimeTooSkewed") {
+    throw new ObjectStoreError("request_time_skewed", `the storage refused the time of the request for ${subject}`);
+  }
   if (response.status === 403 || response.status === 401) {
     throw new ObjectStoreError("forbidden", `the storage refused the credentials for ${subject} (${code || response.status})`);
   }
