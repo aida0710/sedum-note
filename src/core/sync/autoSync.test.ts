@@ -71,16 +71,17 @@ describe("AutoSync", () => {
     autoSync.stop();
   });
 
-  it("つながらない間は、間隔を倍にしながら 5 分まで延ばし、つながったら 1 分おきに戻す", async () => {
+  it("失敗したら 5 秒後にやり直し、つながらない間は、間隔を倍にしながら 5 分まで延ばし、つながったら 1 分おきに戻す", async () => {
     const { autoSync, script, lastStatus } = startAutoSync(true);
     script.failure = offline();
     autoSync.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(lastStatus()).toMatchObject({ state: "failed", willRetry: true });
 
-    // 1 回目の失敗のあとは 2 分後、次は 4 分後、その次からは 5 分後。
-    for (const [wait, expectedCount] of [[2, 2], [4, 3], [5, 4], [5, 5]] as const) {
-      await vi.advanceTimersByTimeAsync(wait * 60_000 - 1);
+    const retryDelaysInSeconds = [5, 10, 20, 40, 80, 160, 300, 300];
+    for (const [index, delay] of retryDelaysInSeconds.entries()) {
+      const expectedCount = index + 2;
+      await vi.advanceTimersByTimeAsync(delay * 1_000 - 1);
       expect(script.syncCount).toBe(expectedCount - 1);
       await vi.advanceTimersByTimeAsync(1);
       expect(script.syncCount).toBe(expectedCount);

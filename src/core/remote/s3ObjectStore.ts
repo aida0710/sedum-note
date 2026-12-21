@@ -13,6 +13,7 @@ import {
   type ObjectSummary,
   normalizeEtag,
   PreconditionFailedError,
+  receiveBody,
   sendWithFetch,
   type StorageRequestSender,
   type StoredObject,
@@ -81,7 +82,7 @@ export class S3ObjectStore implements ObjectStore {
     }
     const response = await this.#send(url.toString(), { method: "GET" });
     await throwUnlessOk(response, "list");
-    return parseListObjectsPage(await response.text());
+    return parseListObjectsPage(await receiveBody(response.text()));
   }
 
   async get(key: string): Promise<StoredObject | null> {
@@ -91,7 +92,7 @@ export class S3ObjectStore implements ObjectStore {
     }
     await throwUnlessOk(response, key);
     const etag = readEtag(response);
-    return { body: new Uint8Array(await response.arrayBuffer()), etag };
+    return { body: new Uint8Array(await receiveBody(response.arrayBuffer())), etag };
   }
 
   async put(key: string, body: Uint8Array, condition: WriteCondition): Promise<{ etag: string }> {

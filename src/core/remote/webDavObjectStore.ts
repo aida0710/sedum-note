@@ -12,6 +12,7 @@ import {
   type ObjectSummary,
   normalizeEtag,
   PreconditionFailedError,
+  receiveBody,
   sendWithFetch,
   type StorageRequestSender,
   type StoredObject,
@@ -70,7 +71,7 @@ export class WebDavObjectStore implements ObjectStore {
       return null;
     }
     await throwUnlessOk(response, key);
-    return { body: new Uint8Array(await response.arrayBuffer()), etag: readEtag(response) };
+    return { body: new Uint8Array(await receiveBody(response.arrayBuffer())), etag: readEtag(response) };
   }
 
   async put(key: string, body: Uint8Array, condition: WriteCondition): Promise<{ etag: string }> {
@@ -149,7 +150,7 @@ export class WebDavObjectStore implements ObjectStore {
     }
     await throwUnlessOk(response, folder === "" ? "the folder" : folder);
     const ownPath = `${this.#folderPath}${folder}`;
-    return parseMultistatus(await response.text())
+    return parseMultistatus(await receiveBody(response.text()))
       .map((entry) => ({ ...entry, path: entry.isCollection && !entry.path.endsWith("/") ? `${entry.path}/` : entry.path }))
       .filter((entry) => entry.path.startsWith(this.#folderPath) && entry.path !== ownPath)
       .map((entry) => ({ ...entry, key: entry.path.slice(this.#folderPath.length) }));
