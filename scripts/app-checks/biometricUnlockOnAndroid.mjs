@@ -7,10 +7,11 @@
 //
 // 確かめること:
 //   1. 設定でオンにすると、アプリを止めて開き直したときに、指紋だけで開く。登録の無い指では開かない
-//   2. あとから足したスペースも、指紋で開く
-//   3. 登録の無い指が続くと OS が指紋を止め、理由が出て、パスフレーズで開ける
-//   4. 端末に指紋を足すと、指紋では開けなくなり、パスフレーズで開くと設定がオフに戻る
-//   5. このデバイスのデータを削除すると、Keystore のキーも消える
+//   2. OS の画面の「パスフレーズを使う」を押すと、誤りを出さずにアプリの画面へ戻る。自分でロックした直後は、OS の画面を自動で出さない
+//   3. あとから足したスペースも、指紋で開く
+//   4. 登録の無い指が続くと OS が指紋を止め、理由が出て、パスフレーズで開ける
+//   5. 端末に指紋を足すと、指紋では開けなくなり、パスフレーズで開くと設定がオフに戻る
+//   6. このデバイスのデータを削除すると、Keystore のキーも消える
 
 import { APP_PACKAGE, captureScreen as captureDeviceScreen, connectToApp, emulatorConsole, pause, screenElements, shell } from "./androidDevice.mjs";
 import { translate, translateToEnglish } from "./appMessages.mjs";
@@ -29,6 +30,8 @@ const UNREGISTERED_FINGER = 7;
 const FINGER_ADDED_LATER = 2;
 // 指を置いてから離すまで。
 const FINGER_TOUCH_MILLISECONDS = 300;
+// 自分でロックした直後に、認証の画面が出てしまわないかを見る時間。
+const TIME_FOR_UNWANTED_PROMPT_MILLISECONDS = 2_000;
 // OS は、続けて 5 回失敗すると指紋を 30 秒止める。
 const FAILURES_UNTIL_LOCKOUT = 5;
 // 指紋の登録の画面で、読み取りか、次へ進むボタンを押す回数の上限。
@@ -90,20 +93,28 @@ async function openEnrollment() {
   await pause(2_500);
 }
 
-const enrollmentButton = () => [...screenElements().matchAll(/text="([^"]+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)]
-  .find(([, text]) => ENROLLMENT_BUTTONS.test(text));
+// OS の画面の部品を、文言で探す。無ければ undefined。
+function findScreenElement(matchesText) {
+  const found = [...screenElements().matchAll(/text="([^"]+)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].find(([, text]) => matchesText(text));
+  if (found === undefined) return undefined;
+  const [left, top, right, bottom] = found.slice(2).map(Number);
+  return { centerX: (left + right) / 2, centerY: (top + bottom) / 2 };
+}
+
+const tapScreenElement = ({ centerX, centerY }) => shell("input", "tap", String(centerX), String(centerY));
+
+const findEnrollmentButton = () => findScreenElement((text) => ENROLLMENT_BUTTONS.test(text));
 
 async function enrollFinger(finger) {
   const countAfterEnrolling = enrolledFingerCount() + 1;
   for (let attempt = 0; attempt < MAX_ENROLLMENT_ATTEMPTS; attempt += 1) {
     await openEnrollment();
     // 始めの説明の画面には、必ず進むボタンがある。
-    if (enrollmentButton() === undefined) continue;
+    if (findEnrollmentButton() === undefined) continue;
     for (let step = 0; step < MAX_ENROLLMENT_STEPS && enrolledFingerCount() < countAfterEnrolling; step += 1) {
-      const button = enrollmentButton();
+      const button = findEnrollmentButton();
       if (button) {
-        const [left, top, right, bottom] = button.slice(2).map(Number);
-        shell("input", "tap", String((left + right) / 2), String((top + bottom) / 2));
+        tapScreenElement(button);
       } else {
         await touchFinger(finger);
       }
@@ -166,7 +177,28 @@ await touchFinger(REGISTERED_FINGER);
 await app.waitFor("the workspace", `Boolean(document.querySelector(".phone .fab"))`);
 ok("a registered finger opens the app after a restart, and an unregistered finger does not");
 
-// 2. あとから足したスペース。
+// 2. OS の画面から戻る。自分でロックした直後は、自動で出さない。
+await openSecuritySettings(app);
+await app.clickButton(translate("settings.lockNow"));
+await app.waitForText(translate("unlock.title"));
+await pause(TIME_FOR_UNWANTED_PROMPT_MILLISECONDS);
+if (isPromptShown()) {
+  throw new Error("the biometric prompt appeared right after the user locked the app");
+}
+await app.clickButton(translate("biometricUnlock.unlock"));
+await waitForPrompt();
+tapScreenElement(findScreenElement((text) => text === translate("biometricUnlock.usePassphrase")));
+await pause(1_000);
+if (isPromptShown() || !(await isLocked(app)) || (await app.evaluate(`Boolean(document.querySelector("[role=alert]"))`))) {
+  throw new Error("the button on the biometric prompt did not return to the unlock screen without an error");
+}
+await app.clickButton(translate("biometricUnlock.unlock"));
+await waitForPrompt();
+await touchFinger(REGISTERED_FINGER);
+await app.waitFor("the workspace", `Boolean(document.querySelector(".phone .fab"))`);
+ok("the prompt does not appear by itself after the user locks the app, and its button returns to the passphrase");
+
+// 3. あとから足したスペース。
 await app.clickButton("設定");
 await app.clickButton("一般");
 await app.clickButton(translate("space.add"));
@@ -185,7 +217,7 @@ await touchFinger(REGISTERED_FINGER);
 await app.waitFor("the workspace", `Boolean(document.querySelector(".phone .fab"))`);
 ok("a space added later also opens with a finger");
 
-// 3. 失敗が続いて止められる。
+// 4. 失敗が続いて止められる。
 app.close();
 app = await restartApp();
 await waitForPrompt();
@@ -198,7 +230,7 @@ await captureScreen("locked-out");
 await unlockWithPassphrase(app);
 ok("after repeated failures the reason is shown and the passphrase still opens the app");
 
-// 4. 端末に指紋を足す。
+// 5. 端末に指紋を足す。
 app.close();
 shell("am", "force-stop", APP_PACKAGE);
 await enrollFinger(FINGER_ADDED_LATER);
@@ -215,7 +247,7 @@ if (await app.evaluate(`${BIOMETRIC_SWITCH}.checked`)) {
 }
 ok("enrolling another finger stops biometric unlock until it is turned on again");
 
-// 5. データの削除で、キーも消える。もう一度オンにしてから消す。
+// 6. データの削除で、キーも消える。もう一度オンにしてから消す。
 await app.evaluate(`${BIOMETRIC_SWITCH}.click()`);
 await app.fillBySelector(".dialog input[type=password]", PASSPHRASE);
 await app.clickButton(translate("biometricUnlock.turnOn"));
