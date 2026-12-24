@@ -12,6 +12,7 @@ import {
   InvalidVaultDocumentError, MIN_SYNC_KEY_LENGTH, WeakPassphraseError, WeakSyncKeyError, WrongPassphraseError, WrongSyncKeyError,
 } from "../../core/vault/vaultDocument";
 import { VaultAlreadyExistsError, VaultNotFoundError } from "../../core/vault/vaultSession";
+import { BiometricKeyError } from "../platform/biometricKey";
 import { isRunningInTauri } from "../platform/runtime";
 import { translate } from "./translate";
 import { UserFacingError } from "./userFacingError";
@@ -77,6 +78,9 @@ function knownErrorMessage(error: unknown): string | null {
   }
   if (error instanceof InvalidBackupError) {
     return translate("error.invalidBackup");
+  }
+  if (error instanceof BiometricKeyError && error.failure !== "failed") {
+    return translate(`error.biometricKey.${error.failure}`);
   }
   if (error instanceof UserFacingError) {
     return error.message;

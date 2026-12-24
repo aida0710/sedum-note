@@ -406,7 +406,7 @@ export async function changePassphrase(
   await environment.localStore.writeSetting("vault", changed);
 }
 
-async function readLocalVaultDocument(localStore: LocalStore): Promise<VaultDocument> {
+export async function readLocalVaultDocument(localStore: LocalStore): Promise<VaultDocument> {
   const document = await localStore.readSetting<VaultDocument>("vault");
   if (!document) {
     throw new VaultNotFoundError();

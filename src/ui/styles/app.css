@@ -204,7 +204,6 @@ svg.lucide { stroke-width: 1.75; }
 /* 表の下の「メモを作成」の行は、枠を付けず、表の左の端にそろえる。 */
 .database-table tfoot td { border: 0; padding: 4px 0 0; }
 .database-board-needs-select { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; color: var(--muted); font-size: var(--font-size-small); line-height: 1.6; }
-.database-board-needs-select .secondary-button { display: inline-flex; align-items: center; gap: 6px; }
 .database-new-note-button { display: inline-flex; align-items: center; gap: 4px; height: var(--control-height-compact); padding: 0 8px; border-radius: var(--radius-row); color: var(--muted); font-size: var(--font-size-ui); }
 @media (hover: hover) { .database-new-note-button:hover { background: var(--selected); color: var(--text); } }
 .database-new-note { max-width: 320px; }
@@ -307,7 +306,8 @@ svg.lucide { stroke-width: 1.75; }
 /* 添付を読めなかったときの案内と「再読み込み」（editor/AttachmentUnavailable.tsx）。音声の欄では、高さを決めずに折り返す。 */
 .attachment-unavailable { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; color: var(--muted); font-size: var(--font-size-ui); }
 .attachment-unavailable.attachment-audio { height: auto; justify-content: flex-start; }
-.attachment-unavailable .secondary-button { display: inline-flex; align-items: center; gap: 6px; }
+/* アイコンと文字を並べたボタン。 */
+:is(.database-board-needs-select, .attachment-unavailable) .secondary-button, .biometric-unlock-button { display: inline-flex; align-items: center; gap: 6px; }
 .editor-bar .tool.on svg.lucide-square { color: var(--danger-text); }
 /* AI のチャット。PC では画面の右の欄、スマホではダイアログの中に出す。 */
 .workspace.with-ai-chat { grid-template-columns: var(--sidebar-width) 1fr var(--ai-chat-width); }

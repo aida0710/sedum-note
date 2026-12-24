@@ -20,6 +20,7 @@ const DIRECTIONS: Partial<Record<MessageKey, Direction>> = {
   "setup.useSyncHint": { kind: "no-button", reason: "最初の画面。設定はメモを作ったあとに開くので、ここからは行けない" },
   "syncSetup.importHint": { kind: "no-button", reason: "ほかのデバイスの設定のこと" },
   "syncSetup.notSyncSetup": { kind: "no-button", reason: "ほかのデバイスの設定のこと" },
+  "biometricUnlock.stopped": { kind: "no-button", reason: "ロックの画面。設定はロックを解除してから開くので、ここからは行けない" },
   "syncKey.generatedDescription": { kind: "no-button", reason: "失くしたときの案内で、今は行かなくてよい" },
   "error.storage.etag_hidden": { kind: "no-button", reason: "バケットの CORS の設定（アプリの外）のこと" },
   // 同期の失敗は、設定の「同期」のページの中と、左下の同期の状態（押すと同期のページ）、スマホの引いて同期の知らせに出る。

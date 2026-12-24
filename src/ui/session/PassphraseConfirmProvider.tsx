@@ -33,7 +33,7 @@ export function PassphraseConfirmProvider({ verifyPassphrase, children }: Passph
       {children}
       {request && (
         <ModalDialog label={request.message} description={request.message} onClose={() => finish(false)}>
-          <PassphraseCheckForm verifyPassphrase={verifyPassphrase} submitLabel={request.submitLabel} danger={request.danger} onVerified={() => finish(true)} onCancel={() => finish(false)} />
+          <PassphraseCheckForm submitPassphrase={verifyPassphrase} submitLabel={request.submitLabel} danger={request.danger} onAccepted={() => finish(true)} onCancel={() => finish(false)} />
         </ModalDialog>
       )}
     </PassphraseConfirmContext.Provider>

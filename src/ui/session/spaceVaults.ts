@@ -8,7 +8,7 @@ import { readSpaceRegistry, resetSpaceRegistry } from "./spaceRegistry";
 import { forgetUnlockedSpace, forgetUnlockedSpaces } from "./unlockedSpaces";
 
 // vault を作ってあるスペースの環境（設定の途中のスペースは除く）。
-async function environmentsWithVault(exceptSpaceId: string | null) {
+export async function environmentsWithVault(exceptSpaceId: string | null) {
   const environments = [];
   for (const space of readSpaceRegistry().spaces) {
     if (space.id === exceptSpaceId) {

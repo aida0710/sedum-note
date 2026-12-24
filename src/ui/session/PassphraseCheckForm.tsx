@@ -1,4 +1,5 @@
-// パスフレーズを入れて確かめるフォーム。取り返しのつかない操作の前の確認（PassphraseConfirmProvider.tsx）に出す。
+// パスフレーズを入れて進めるフォーム。取り返しのつかない操作の前の確認（PassphraseConfirmProvider.tsx）と、生体認証での
+// ロック解除をオンにするとき（settings/BiometricUnlockSetting.tsx）に出す。
 
 import { useId, useState } from "react";
 import { WrongPassphraseError } from "../../core/vault/vaultDocument";
@@ -8,18 +9,19 @@ import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
 import { useAsyncAction } from "../shared/useAsyncAction";
 
 type PassphraseCheckFormProps = {
-  // 入れた文字を確かめる。違えば失敗する（VaultSession の verifyPassphrase）。
-  verifyPassphrase: (passphrase: string) => Promise<void>;
+  // 入れたパスフレーズで進める。違えば WrongPassphraseError で失敗する（確かめるだけなら、VaultSession の verifyPassphrase）。
+  submitPassphrase: (passphrase: string) => Promise<void>;
   submitLabel: string;
   // 戻せない操作の前の確認か。決めるボタンを赤くする。
   danger?: boolean;
-  onVerified: () => void;
+  // パスフレーズが合っていて、submitPassphrase が済んだとき。
+  onAccepted: () => void;
   onCancel?: () => void;
 };
 
-export function PassphraseCheckForm({ verifyPassphrase, submitLabel, danger = false, onVerified, onCancel }: PassphraseCheckFormProps) {
+export function PassphraseCheckForm({ submitPassphrase, submitLabel, danger = false, onAccepted, onCancel }: PassphraseCheckFormProps) {
   const [passphrase, setPassphrase] = useState("");
-  const check = useAsyncAction(verifyPassphrase);
+  const check = useAsyncAction(submitPassphrase);
   const inputId = useId();
   // パスフレーズの間違いは欄の下に出して打ち直せるようにし、ほかの失敗はフォームの下に出す。
   const isWrongPassphrase = check.error instanceof WrongPassphraseError;
@@ -28,7 +30,7 @@ export function PassphraseCheckForm({ verifyPassphrase, submitLabel, danger = fa
   const formProblem = isWrongPassphrase ? null : check.errorMessage;
   const submit = async () => {
     if (await check.run(passphrase)) {
-      onVerified();
+      onAccepted();
     }
   };
   return (

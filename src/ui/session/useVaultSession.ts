@@ -22,10 +22,13 @@ import {
   verifyPassphrase,
   wipeDeviceData,
 } from "../../core/vault/vaultSession";
+import { translate } from "../i18n/translate";
+import { UserFacingError } from "../i18n/userFacingError";
 import { resetDevicePreferences, useDevicePreferences } from "../preferences/devicePreferences";
 import { holdSyncDuty, onWindowSignal, sendWindowSignal } from "../platform/crossWindowStorage";
 import { clearLastActivityTime } from "../platform/lastActivityTime";
 import { createAppEnvironment } from "./appEnvironment";
+import { addSpaceToBiometricUnlock, clearStoppedBiometricUnlock, deleteBiometricUnlockKey, openMasterKeyWithBiometrics } from "./biometricUnlock";
 import { clearDueReminderRecords } from "./dueReminderRecords";
 import { keyHandoffOfThisApp } from "./keyHandoffOfThisApp";
 import { openWithUnlockedKey } from "./openWithUnlockedKey";
@@ -37,6 +40,9 @@ export type VaultPhase =
   | { phase: "absent" }
   | { phase: "locked" }
   | { phase: "unlocked"; vault: UnlockedVault };
+
+// ロックした理由。user は利用者が自分でロックした、inactivity は操作が無くて自動でロックした。
+export type LockCause = "user" | "inactivity";
 
 export type SyncTargetConnection = {
   syncTarget: SyncTargetChoice;
@@ -51,8 +57,12 @@ export type VaultSession = {
   // 同期先を選んだときは、その状態（checkSyncTarget の結果）に合わせて、新しく作るか既存のメモに参加する。
   startVault: (input: { passphrase: string; syncTarget: SyncTargetChoice | null }) => Promise<void>;
   unlock: (passphrase: string) => Promise<void>;
-  // 保存を待っている入力を手元に書いてから、パスフレーズを入れるまで開けない状態にする。
-  lock: () => Promise<void>;
+  // 指紋などの生体認証で解除する（biometricUnlock.ts。設定でオンにしてあるときだけ使える）。
+  unlockWithBiometrics: () => Promise<void>;
+  // 保存を待っている入力を手元に書いてから、ロックを解除するまで開けない状態にする。
+  lock: (cause: LockCause) => Promise<void>;
+  // このウィンドウで最後にロックした理由。アプリを開いてからまだロックしていなければ null。
+  lockCause: LockCause | null;
   // 入れた文字が、このデバイスのパスフレーズかを確かめる。違えば失敗する。
   verifyPassphrase: (passphrase: string) => Promise<void>;
   // 同期先の今の状態を確かめる（画面の「接続を確認」）。何も保存しない。
@@ -87,6 +97,7 @@ export function useVaultSession(spaceId: string): VaultSession {
   const syncsAutomaticallyRef = useRef(syncsAutomatically);
   syncsAutomaticallyRef.current = syncsAutomatically;
   const autoSyncRef = useRef<AutoSync | null>(null);
+  const lockCauseRef = useRef<LockCause | null>(null);
 
   const enter = useCallback((unlocked: UnlockedVault) => {
     rememberUnlockedSpace(spaceId, { vaultId: unlocked.vaultId, masterKey: unlocked.masterKey });
@@ -223,6 +234,15 @@ export function useVaultSession(spaceId: string): VaultSession {
     }
   }), [vault]);
 
+  // キーを開いている間に、ほかのウィンドウのキーでもう開いていたら、開いている方をそのまま使う。
+  const enterUnlessUnlocked = (unlocked: UnlockedVault) => {
+    if (unlockedKeyOf(spaceId) !== null) {
+      unlocked.repository.release();
+    } else {
+      enter(unlocked);
+    }
+  };
+
   const enterWithSyncKey = useCallback((entry: VaultEntry) => {
     setGeneratedSyncKey(entry.generatedSyncKey);
     enter(entry.unlocked);
@@ -240,17 +260,22 @@ export function useVaultSession(spaceId: string): VaultSession {
       enterWithSyncKey(joins
         ? await joinExistingVault(environment, { passphrase, syncTarget })
         : await createNewVault(environment, { passphrase, syncTarget }));
+      await addSpaceToBiometricUnlock({ spaceId, passphrase });
     },
     unlock: async (passphrase) => {
-      const unlocked = await unlockLocalVault(environment, passphrase);
-      // 鍵を導出している間に、ほかのウィンドウのキーでもう開いていたら、開いている方をそのまま使う。
-      if (unlockedKeyOf(spaceId) !== null) {
-        unlocked.repository.release();
-        return;
-      }
-      enter(unlocked);
+      enterUnlessUnlocked(await unlockLocalVault(environment, passphrase));
+      await clearStoppedBiometricUnlock(spaceId);
     },
-    lock: async () => {
+    unlockWithBiometrics: async () => {
+      const unlocked = await openWithUnlockedKey(environment, () => openMasterKeyWithBiometrics(spaceId));
+      if (unlocked === null) {
+        throw new UserFacingError(translate("biometricUnlock.couldNotOpen"));
+      }
+      enterUnlessUnlocked(unlocked);
+    },
+    lockCause: lockCauseRef.current,
+    lock: async (cause) => {
+      lockCauseRef.current = cause;
       // ロックのあとに解除すると、メモを手元の保存から読み直す。まだ書いていない入力は、ここで書かないと失う。
       await vault?.repository.flush();
       // 同じメモを開いている、ほかのウィンドウ（別のウィンドウ、ほかのタブ）もロックする。
@@ -294,6 +319,7 @@ export function useVaultSession(spaceId: string): VaultSession {
         await unlocked.repository.releaseRecordsFromMissingNotebooks();
       }
       enter(unlocked);
+      await addSpaceToBiometricUnlock({ spaceId, passphrase });
     },
     // 消すのは全部のスペースなので、失われるものも全部のスペースで数える。
     summarizeDeviceData: summarizeAllSpaces,
@@ -301,6 +327,7 @@ export function useVaultSession(spaceId: string): VaultSession {
       autoSyncRef.current?.stop();
       await wipeDeviceData(environment.localStore, vault);
       await destroyOtherSpaces(spaceId);
+      await deleteBiometricUnlockKey();
       sendWindowSignal("wiped");
       resetDevicePreferences();
       clearLastActivityTime();

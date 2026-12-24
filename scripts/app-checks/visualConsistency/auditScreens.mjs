@@ -719,6 +719,7 @@ export function ENGLISH_SCREENS({ passphrase }) {
 // 道具では開けない状態と、その理由。報告の「撮っていない状態」に並べる（見落としではないことを残す）。
 export const UNVISITED_STATES = [
   { name: "プラグインを入れたあと", reason: "GitHub から取ってくるので、道具からは入れない。設定の「プラグイン」のページ（入れる前）は settings で撮る" },
+  { name: "生体認証でのロック解除（設定のスイッチとダイアログ、ロック解除の画面のボタンと説明）", reason: "Android のアプリの窓口が要る。エミュレーターで scripts/app-checks/biometricUnlockOnAndroid.mjs が撮る" },
   { name: "ドラッグ中の札", reason: "setDragImage の札は、画面の撮影に写らない。元の行と落とし先の光り方は dragging-note で撮る" },
   { name: "カメラの画面（QR の読み取り、書類のスキャンの撮影）", reason: "カメラが要る。書類のスキャンは、写真を選んだあとの四隅のダイアログを document-scan で撮る" },
   { name: "印刷のダイアログ", reason: "OS の画面。印刷の CSS の見た目は print で撮る" },
