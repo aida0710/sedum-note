@@ -119,7 +119,7 @@ function UnlockedApp({ session, vault }: { session: VaultSession; vault: Unlocke
   useLaunchRequests(vault.repository, navigation.openNote);
   const updateCheck = useUpdateCheck();
   useTrashRetention(vault, session.syncStatus);
-  useInactivityLock(session.lock);
+  useInactivityLock(() => session.lock("inactivity"));
   const aiSettings = useAiSettingsOfVault(vault);
   const plugins = usePluginsOfVault(vault);
   // 添付を読む関数は、vault が変わらない限り同じものを渡す。メモを保存するたびにこの画面は描き直されるので、そのたびに

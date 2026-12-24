@@ -48,8 +48,9 @@ export type LocalVersionEntry = {
 // 履歴の、同期に使う状態だけ（暗号文と、画面にだけ出す changedBy を除いたもの）。同期のたびに全件を見るので、暗号文を読まずに引けるようにする。
 export type LocalVersionState = Omit<LocalVersionEntry, "sealed" | "changedBy">;
 
-// remoteVersionsSweptAt は、同期先の古い履歴をまとめて消した時刻（ISO 8601）。
-export type LocalSettingName = "vault" | "deviceId" | "sealedRemoteConfig" | "sealedMcpSettings" | "sealedAiSettings" | "sealedPlugins" | "sealedAiChats" | "sealedWorkspaceLayout" | "remoteVersionsSweptAt";
+// remoteVersionsSweptAt は、同期先の古い履歴をまとめて消した時刻（ISO 8601）。deviceKeyWrappedMasterKey は、OS が守るこのデバイスの
+// キーで包んだマスターキー（vault/deviceKeyUnlock.ts）。
+export type LocalSettingName = "vault" | "deviceId" | "sealedRemoteConfig" | "sealedMcpSettings" | "sealedAiSettings" | "sealedPlugins" | "sealedAiChats" | "sealedWorkspaceLayout" | "remoteVersionsSweptAt" | "deviceKeyWrappedMasterKey";
 
 export interface LocalStore {
   readSetting<Value>(name: LocalSettingName): Promise<Value | undefined>;

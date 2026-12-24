@@ -18,7 +18,7 @@ export async function startLocalVault(page: Page): Promise<void> {
 // ロックの画面で、パスフレーズを入れて解除する。
 export async function unlockApp(page: Page): Promise<void> {
   await page.getByLabel("パスフレーズ", { exact: true }).fill(PASSPHRASE);
-  await page.getByRole("button", { name: "解除" }).click();
+  await page.getByRole("button", { name: "解除", exact: true }).click();
 }
 
 // 開いている「このデバイスのデータを削除」の確認で「すべて削除」を押し、消し終えたあとの読み込み直しを待つ。

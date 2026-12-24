@@ -89,7 +89,7 @@ export function DesktopWorkspace({ session, vault, snapshot, navigation, isNoteW
     aiChat: () => aiChat.setOpen(!aiChat.open),
     focusMode: () => setFocusMode((on) => !on),
     typewriterMode: () => updateDevicePreferences({ typewriterMode: !readDevicePreferences().typewriterMode }),
-    lock: () => void session.lock(),
+    lock: () => void session.lock("user"),
   };
   useKeyboardShortcuts(shortcutHandlers);
   // コマンドパレットに並べる操作。どこでも効くショートカットと同じもの（パレットを開く操作は除く）。キーなしにしたものは、キーを出さない。

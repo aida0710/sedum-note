@@ -24,7 +24,7 @@ const VAULT_FORMAT = "sedum-note-vault";
 // 2 から、記録の中身が Yjs の文書の状態になった。1 の同期先とは混ぜられない。
 // 2 はパスフレーズで、3 は暗号化キーで包んだ文書。記録の形は 2 と 3 で同じ。
 const VERSION_BY_WRAPPING = { passphrase: 2, syncKey: 3 } as const;
-const MASTER_KEY_LENGTH = 32;
+export const MASTER_KEY_LENGTH = 32;
 // 自分で決める暗号化キーの下限（sshc と同じ）。生成したものは 29 文字。
 export const MIN_SYNC_KEY_LENGTH = 12;
 
@@ -102,7 +102,7 @@ function newRawMasterKey(): Uint8Array {
 }
 
 // 取り出せない形のキーにする。メモの暗号化にはこれを使う。
-function importMasterKey(rawMasterKey: Uint8Array): Promise<CryptoKey> {
+export function importMasterKey(rawMasterKey: Uint8Array): Promise<CryptoKey> {
   return importAesKey(rawMasterKey, false);
 }
 
@@ -124,10 +124,15 @@ export async function createVault(
   }
 }
 
-export async function unlockVault(document: VaultDocument, secret: string): Promise<CryptoKey> {
+export function unlockVault(document: VaultDocument, secret: string): Promise<CryptoKey> {
+  return withRawMasterKey(document, secret, importMasterKey);
+}
+
+// 秘密で開いたマスターキーのバイト列を action に渡し、終わったら 0 で埋める。バイト列を action の外へ持ち出さない。
+export async function withRawMasterKey<Result>(document: VaultDocument, secret: string, action: (rawMasterKey: Uint8Array) => Promise<Result>): Promise<Result> {
   const rawMasterKey = await unwrapRawMasterKey(document, secret);
   try {
-    return await importMasterKey(rawMasterKey);
+    return await action(rawMasterKey);
   } finally {
     rawMasterKey.fill(0);
   }
@@ -141,14 +146,9 @@ export async function rewrapVault(
   next: { secret: string; wrapping: KeyWrapping },
 ): Promise<VaultDocument> {
   checkSecretStrength(next.secret, next.wrapping);
-  const rawMasterKey = await unwrapRawMasterKey(document, currentSecret);
-  try {
-    return await wrapMasterKey({
-      rawMasterKey, secret: next.secret, wrapping: next.wrapping, vaultId: document.vaultId, kdfCost: document.kdf, bodySchema: document.bodySchema,
-    });
-  } finally {
-    rawMasterKey.fill(0);
-  }
+  return withRawMasterKey(document, currentSecret, (rawMasterKey) => wrapMasterKey({
+    rawMasterKey, secret: next.secret, wrapping: next.wrapping, vaultId: document.vaultId, kdfCost: document.kdf, bodySchema: document.bodySchema,
+  }));
 }
 
 type WrapMasterKeyInput = {

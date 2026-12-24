@@ -13,6 +13,8 @@ const device = process.env.ANDROID_SERIAL ?? "emulator-5580";
 const DEVTOOLS_PORT = 9333;
 
 export const shell = (...args) => execFileSync(adb, ["-s", device, "shell", ...args], { encoding: "utf8" });
+// エミュレーター自身への命令（指紋のセンサーに触れる、など）。
+export const emulatorConsole = (...args) => execFileSync(adb, ["-s", device, "emu", ...args], { encoding: "utf8" });
 
 // エミュレーターの画面を adb で撮る（WebView の外のバーやキーボードも写る）。
 export function captureScreen(outputDirectory, name) {

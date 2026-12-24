@@ -37,6 +37,7 @@ class MainActivity : TauriActivity() {
     webView.addJavascriptInterface(launchRequests, LAUNCH_BRIDGE_NAME)
     webView.addJavascriptInterface(CapturedPhotosBridge(this), CAPTURED_PHOTOS_BRIDGE_NAME)
     webView.addJavascriptInterface(SystemBarsBridge(this), SYSTEM_BARS_BRIDGE_NAME)
+    BiometricKeyBridge(this).attachTo(webView)
   }
 
   // アプリを開いたまま、共有されたとき・ウィジェットやショートカットが押されたとき。
