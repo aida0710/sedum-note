@@ -33,7 +33,7 @@ const NOTE_FILE_WRITERS: Record<NoteFileFormat, NoteFileWriter> = {
     mimeType: "text/markdown",
     includesAttachments: true,
     fileText: (note, context) => withFrontMatter(
-      { title: note.content.title, created: note.content.createdAt, updated: note.updatedAt, properties: context.propertyValuesByName },
+      { title: note.content.title, created: note.content.createdAt, updated: note.updatedAt, noteId: note.id, properties: context.propertyValuesByName },
       bodyToMarkdown(note.body, context),
     ),
   },

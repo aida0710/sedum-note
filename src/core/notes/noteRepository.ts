@@ -202,9 +202,10 @@ export class NoteRepository {
     return new Set([...this.#waitingForPushIds, ...this.#unsavedIds]);
   }
 
-  async createNote(initial: NoteChanges = {}): Promise<LiveNote> {
-    const id = newRandomId();
-    const doc = this.#newDocument(id, "note");
+  // origin は、ほかの所にあったメモを作り直すとき（ファイルの取り込み）に渡す、先に決めた ID と、元の作成日時。
+  async createNote(initial: NoteChanges = {}, origin: { id?: string; createdAt?: string } = {}): Promise<LiveNote> {
+    const id = origin.id ?? newRandomId();
+    const doc = this.#newDocument(id, "note", origin.createdAt);
     // 本文には最初から空の段落を 1 つ入れておく。空のままだと、開いたデバイスごとにエディタが
     // 段落を足し、マージしたときに空の段落が重なる。
     recordBody(doc).insert(0, [new Y.XmlElement("paragraph")]);
@@ -597,11 +598,11 @@ export class NoteRepository {
     return stored && this.#view(noteId)?.kind === "note" ? stored : undefined;
   }
 
-  #newDocument(id: string, kind: RecordKind): Y.Doc {
+  #newDocument(id: string, kind: RecordKind, createdAt = this.#now().toISOString()): Y.Doc {
     const doc = new Y.Doc();
     this.#holders.set(id, { state: "live", doc, lastStoredSealed: null, revision: 0, cachedView: null, bodyEdited: false });
     this.#watch(id, doc);
-    this.#writeFields(doc, { kind, createdAt: this.#now().toISOString() });
+    this.#writeFields(doc, { kind, createdAt });
     return doc;
   }
 

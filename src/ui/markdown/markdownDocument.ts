@@ -13,6 +13,7 @@ import { prosemirrorJSONToYXmlFragment, yXmlFragmentToProsemirrorJSON } from "@t
 import type * as Y from "yjs";
 import { ATTACHMENT_FILE_NODE, ATTACHMENT_IMAGE_NODE, BLOCK_EMBED_NODE, NOTE_LINK_NODE } from "../../core/notes/bodyText";
 import { isRandomId } from "../../core/crypto/randomId";
+import { translate } from "../i18n/translate";
 import { isBlockId } from "../../core/notes/bodyBlocks";
 import { withBlockIdMarks, withImportedBlockIds } from "./blockIdMarks";
 import { documentSchema } from "../editor/documentSchema";
@@ -47,7 +48,9 @@ function escapeLinkLabel(label: string): string {
 // メモ（ブロックを指すなら、そのブロック）へのリンクの、Markdown での形。
 function noteLinkMarkdown(node: JSONContent): string {
   const blockPart = isBlockId(node.attrs?.blockId) ? BLOCK_ID_SEPARATOR + node.attrs.blockId : "";
-  return `[${escapeLinkLabel(String(node.attrs?.exportTitle ?? ""))}](${NOTE_LINK_HREF_PREFIX}${node.attrs?.noteId}${blockPart})`;
+  // 名前が空のリンクは、Markdown として読むときにリンクごと消えるので、題の無いメモには代わりの名前を書く。
+  const title = String(node.attrs?.exportTitle ?? "") || translate("sidebar.untitled");
+  return `[${escapeLinkLabel(title)}](${NOTE_LINK_HREF_PREFIX}${node.attrs?.noteId}${blockPart})`;
 }
 
 // Markdown のリンク先が、このメモ帳にあるメモ（とブロック）を指していれば、その ID。違えば null。
@@ -55,7 +58,8 @@ function noteReferenceOf(href: string, context: MarkdownImportContext): { noteId
   if (!href.startsWith(NOTE_LINK_HREF_PREFIX)) {
     return null;
   }
-  const [noteId = "", blockId] = href.slice(NOTE_LINK_HREF_PREFIX.length).split(BLOCK_ID_SEPARATOR);
+  const [writtenNoteId = "", blockId] = href.slice(NOTE_LINK_HREF_PREFIX.length).split(BLOCK_ID_SEPARATOR);
+  const noteId = context.importedNoteIds?.get(writtenNoteId) ?? writtenNoteId;
   return isRandomId(noteId) && context.noteExists(noteId) ? { noteId, blockId: isBlockId(blockId) ? blockId : null } : null;
 }
 
@@ -148,6 +152,8 @@ export type MarkdownImportContext = {
   // Markdown の中のリンク先（相対パスか、添付を ID で指す URL）が指すものを添付にする。当たるものが無ければ null。
   attachFile: (href: string) => Promise<ImportedAttachment | null>;
   noteExists: (noteId: string) => boolean;
+  // ファイルを取り込むとき、ファイルに書いてあったメモの ID から、取り込んで作るメモの ID への対応。リンクをこれで読み替える。
+  importedNoteIds?: ReadonlyMap<string, string>;
 };
 
 // 行の末尾の、ブロックの ID の印の扱い。keep は ID をブロックに付ける（本文を丸ごと入れるとき）。
