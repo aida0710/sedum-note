@@ -5,14 +5,20 @@ import { Camera, QrCode, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { isSyncSetup, openSyncSetup } from "../../core/vault/syncSetupFile";
 import { translate } from "../i18n/translate";
+import { WrongSyncKeyError } from "../../core/vault/vaultDocument";
 import { UserFacingError } from "../i18n/userFacingError";
+import { FieldError, fieldErrorAttributes, useFocusOnFieldError } from "../shared/FieldError";
 import { isImeKeyEvent } from "../shared/imeKeyEvent";
+import { scrollIntoViewWhenShown } from "../shared/scrollIntoViewWhenShown";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { SYNC_SETUP_FILE_EXTENSION } from "./syncSetupFileName";
 import { QrCodeScannerDialog } from "./QrCodeScannerDialog";
 import { canUseCamera, readQrCodeFromImage } from "./syncSetupQrCode";
 import type { SyncTargetForm } from "./useSyncTargetForm";
 import { ICON_SIZE } from "../shared/iconSizes";
+
+const SETUP_KEY_FIELD_ID = "sync-setup-key";
 
 export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
   const fileInput = useRef<HTMLInputElement>(null);
@@ -24,10 +30,21 @@ export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
 
   const [scanning, setScanning] = useState(false);
 
+  const importSetup = useAsyncAction(async () => {
+    if (setup === null) {
+      return;
+    }
+    const remoteConfig = await openSyncSetup(setup, syncKey);
+    await form.applySyncSetup({ remoteConfig, syncKey });
+    setImported(true);
+    setSetup(null);
+    setSyncKey("");
+  });
   // 読んだ文字（ファイルの中身、QR の中身）を、同期の設定として受け取る。
   const take = useAsyncAction(async (readText: () => Promise<string | null>) => {
     setImported(false);
     setSetup(null);
+    importSetup.clearError();
     const text = await readText();
     if (text === null) {
       throw new UserFacingError(translate("syncSetup.qrCodeNotFound"));
@@ -45,18 +62,12 @@ export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
       void take.run(() => (isQrCode ? readQrCodeFromImage(file) : file.text()));
     }
   };
-  const importSetup = useAsyncAction(async () => {
-    if (setup === null) {
-      return;
-    }
-    const remoteConfig = await openSyncSetup(setup, syncKey);
-    await form.applySyncSetup({ remoteConfig, syncKey });
-    setImported(true);
-    setSetup(null);
-    setSyncKey("");
-  });
   const canImport = !importSetup.busy && syncKey !== "";
-  const message = take.errorMessage ?? importSetup.errorMessage;
+  useForgetProblemsOnEdit(importSetup.clearError, [syncKey]);
+  const isWrongKey = importSetup.error instanceof WrongSyncKeyError;
+  useFocusOnFieldError(isWrongKey ? SETUP_KEY_FIELD_ID : null, importSetup.error);
+  const keyProblem = isWrongKey ? importSetup.errorMessage : null;
+  const message = take.errorMessage ?? (isWrongKey ? null : importSetup.errorMessage);
   return (
     <div className="sync-setup-import">
       <span className="hint">{translate("syncSetup.importHint")}</span>
@@ -71,11 +82,12 @@ export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
         <input ref={qrCodeInput} type="file" accept="image/*" hidden aria-label={translate("syncSetup.pickQrCodeImage")} onChange={readPicked(true)} />
       </div>
       {setup !== null && (
-        <div className="field">
+        <div ref={scrollIntoViewWhenShown} className="field">
           <p className="form-notice" role="status">{translate("syncSetup.loaded")}</p>
-          <label htmlFor="sync-setup-key">{translate("syncTarget.syncKey")}</label>
+          <label htmlFor={SETUP_KEY_FIELD_ID}>{translate("syncTarget.syncKey")}</label>
           {/* この欄は最初の画面の大きなフォームの中にある。Enter は、画面全体の「作成／参加」ではなく、この欄の「取り込む」に使う。 */}
-          <input id="sync-setup-key" type="password" value={syncKey} onChange={(event) => setSyncKey(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false}
+          <input id={SETUP_KEY_FIELD_ID} type="password" value={syncKey} onChange={(event) => setSyncKey(event.target.value)} autoComplete="off" autoCapitalize="off" spellCheck={false}
+            {...fieldErrorAttributes(SETUP_KEY_FIELD_ID, keyProblem)}
             onKeyDown={(event) => {
               if (event.key !== "Enter" || isImeKeyEvent(event.nativeEvent)) {
                 return;
@@ -85,6 +97,7 @@ export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
                 void importSetup.run(undefined);
               }
             }} />
+          <FieldError fieldId={SETUP_KEY_FIELD_ID} message={keyProblem} />
           <div className="form-actions">
             {importSetup.busy && <span className="hint">{translate("syncTarget.checking")}</span>}
             <button type="button" className="secondary-button" disabled={!canImport} onClick={() => void importSetup.run(undefined)}>{translate("syncSetup.import")}</button>
@@ -101,7 +114,7 @@ export function SyncSetupImport({ form }: { form: SyncTargetForm }) {
         }} />
       )}
       {imported && <p className="form-success" role="status">{translate("syncSetup.imported")}</p>}
-      {message && <div className="form-error" role="alert">{message}</div>}
+      {message && <div ref={scrollIntoViewWhenShown} className="form-error" role="alert">{message}</div>}
     </div>
   );
 }

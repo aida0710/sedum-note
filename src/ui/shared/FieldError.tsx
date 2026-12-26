@@ -1,8 +1,17 @@
 import { useEffect } from "react";
+import { scrollIntoViewWhenShown } from "./scrollIntoViewWhenShown";
 
 // 入力欄のすぐ下に出す、その欄の入力の誤り（パスフレーズの不一致、範囲の外の数など）。
 // 誤りの文を欄に結ぶ（aria-invalid と aria-describedby）ので、読み上げでも、どの欄の誤りかが分かる。
 // 欄に結び付かない誤り（通信の失敗など）は、今までどおりフォームの下の .form-error に出す。
+
+// 送る前か、処理の失敗で見つけた入力の誤り。fieldId は誤りを出す欄（null なら、欄に結び付かないのでフォームの下に出す）。
+export type InputProblem = { fieldId: string | null; message: string };
+
+// fieldId の欄に出す誤りの文。ほかの欄の誤りか、誤りが無ければ null。
+export function problemMessageOf(problem: InputProblem | null, fieldId: string): string | null {
+  return problem?.fieldId === fieldId ? problem.message : null;
+}
 
 export function fieldErrorId(fieldId: string): string {
   return `${fieldId}-error`;
@@ -26,7 +35,7 @@ export function FieldError({ fieldId, message }: { fieldId: string; message: str
   if (message === null) {
     return null;
   }
-  return <div id={fieldErrorId(fieldId)} className="form-error field-error" role="alert">{message}</div>;
+  return <div ref={scrollIntoViewWhenShown} id={fieldErrorId(fieldId)} className="form-error field-error" role="alert">{message}</div>;
 }
 
 // 送って誤りが分かったときに、その欄へフォーカスを移し、打ち直せるように中の文字を選ぶ。

@@ -1103,8 +1103,9 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 /* ロックの画面は、PC でもスマホでもカードを縦の真ん中に置く（上の端の固定だと、スマホでは指の届きにくい画面の上に寄る）。
    ロックの画面は中身の量がほとんど変わらないので、最初の画面のような上の端の固定は要らない。 */
 .entry.unlock-entry { align-items: center; padding-top: max(24px, env(safe-area-inset-top)); }
-.entry-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-dialog); width: min(520px, 100%); max-height: 100%; overflow-y: auto; padding: var(--entry-card-padding) var(--entry-card-padding) 0; display: flex; flex-direction: column; gap: 14px; }
-.entry-card > .form-actions { position: sticky; bottom: 0; z-index: var(--layer-sticky); margin: 0 calc(var(--entry-card-padding) * -1); padding: 14px var(--entry-card-padding) 20px; background: var(--panel); border-top: 1px solid var(--line); }
+/* 下に固定したボタンの行（下の .entry-card > .form-actions）の高さの分を、送った先の余白にする。無いと、見える所まで送った欄や誤りの文が、ボタンの行の裏に隠れる。 */
+.entry-card { --entry-actions-padding-top: 14px; --entry-actions-padding-bottom: 20px; scroll-padding-bottom: calc(var(--entry-actions-padding-top) + var(--control-height) + var(--entry-actions-padding-bottom) + 12px); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-dialog); width: min(520px, 100%); max-height: 100%; overflow-y: auto; padding: var(--entry-card-padding) var(--entry-card-padding) 0; display: flex; flex-direction: column; gap: 14px; }
+.entry-card > .form-actions { position: sticky; bottom: 0; z-index: var(--layer-sticky); margin: 0 calc(var(--entry-card-padding) * -1); padding: var(--entry-actions-padding-top) var(--entry-card-padding) var(--entry-actions-padding-bottom); background: var(--panel); border-top: 1px solid var(--line); }
 /* カードの上のアプリのアイコンと名前（entry/EntryBrand.tsx）。 */
 .entry-brand { display: flex; align-items: center; gap: 10px; min-height: 28px; font-weight: 700; font-size: var(--font-size-heading); flex: none; }
 .entry-card h1 { font-size: var(--font-size-title); display: flex; align-items: center; gap: 10px; }

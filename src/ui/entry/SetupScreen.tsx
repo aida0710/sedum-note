@@ -12,15 +12,16 @@ import { removeSpaceFromRegistry, useSpaceRegistry } from "../session/spaceRegis
 import { destroySpaceData } from "../session/spaceVaults";
 import type { VaultSession } from "../session/useVaultSession";
 import { EntryBrand } from "./EntryBrand";
-import { FieldError, fieldErrorAttributes, focusFieldWithError, useFocusOnFieldError } from "../shared/FieldError";
+import { FieldError, fieldErrorAttributes, focusFieldWithError, type InputProblem, problemMessageOf, useFocusOnFieldError } from "../shared/FieldError";
 import { BACKUP_FILE_EXTENSION } from "../platform/saveFile";
 import { PassphraseGenerator } from "../shared/PassphraseGenerator";
 import { ProgressStatus } from "../shared/ProgressStatus";
+import { scrollIntoViewWhenShown } from "../shared/scrollIntoViewWhenShown";
 import { useAsyncAction } from "../shared/useAsyncAction";
 import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { SyncSetupImport } from "../sync/SyncSetupImport";
 import { SyncTargetFields } from "../sync/SyncTargetFields";
-import { useSyncTargetForm } from "../sync/useSyncTargetForm";
+import { syncKeyFieldIdOfError, useSyncTargetForm } from "../sync/useSyncTargetForm";
 import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
 
 type SetupMode = "start" | "restore";
@@ -31,9 +32,6 @@ const BACKUP_FILE_ACCEPT = `.${BACKUP_FILE_EXTENSION},application/octet-stream`;
 const PASSPHRASE_FIELD_ID = "setup-passphrase";
 const PASSPHRASE_CONFIRM_FIELD_ID = "setup-passphrase-confirm";
 const BACKUP_FILE_FIELD_ID = "setup-backup-file-button";
-
-// 送る前に見つけた誤り。fieldId は誤りを出す欄（null ならフォームの下に出す）。
-type InputProblem = { fieldId: string | null; message: string };
 
 // 処理が断った理由のうち、パスフレーズの欄の誤りとして出すもの（短すぎる、バックアップのパスフレーズが違う）。
 function isPassphraseProblem(error: unknown): boolean {
@@ -104,16 +102,19 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
     }
     const choice = syncTargetForm.resolveChoice();
     if ("problem" in choice) {
-      setInputProblem({ fieldId: null, message: choice.problem });
+      setInputProblem(choice.problem);
+      if (choice.problem.fieldId !== null) {
+        focusFieldWithError(choice.problem.fieldId);
+      }
       return;
     }
     void action.run({ mode, passphrase, syncTarget: choice.syncTarget });
   };
 
-  const actionFieldId = isPassphraseProblem(action.error) ? PASSPHRASE_FIELD_ID : null;
+  const actionFieldId = isPassphraseProblem(action.error) ? PASSPHRASE_FIELD_ID : syncKeyFieldIdOfError(action.error);
   useFocusOnFieldError(actionFieldId, action.error);
   const problem: InputProblem | null = inputProblem ?? (action.errorMessage === null ? null : { fieldId: actionFieldId, message: action.errorMessage });
-  const problemOf = (fieldId: string) => (problem?.fieldId === fieldId ? problem.message : null);
+  const problemOf = (fieldId: string) => problemMessageOf(problem, fieldId);
   const formProblem = problem?.fieldId === null ? problem.message : null;
   return (
     <div className="entry">
@@ -173,8 +174,8 @@ export function SetupScreen({ session, spaceId }: { session: VaultSession; space
           </>
         )}
         {usesSync && <SyncSetupImport form={syncTargetForm} />}
-        {usesSync && <SyncTargetFields form={syncTargetForm} />}
-        {formProblem && <div className="form-error" role="alert">{formProblem}</div>}
+        {usesSync && <SyncTargetFields form={syncTargetForm} problem={problem} />}
+        {formProblem && <div ref={scrollIntoViewWhenShown} className="form-error" role="alert">{formProblem}</div>}
         {/* 開けないものがあるバックアップは、件数を見せてから、開けるものだけを戻すかを選んでもらう。 */}
         {mode === "restore" && backupFile !== null && action.error instanceof DamagedBackupError && !action.busy && (
           <div className="form-actions">
