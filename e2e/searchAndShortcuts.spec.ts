@@ -26,11 +26,11 @@ test("Ctrl+F でメモの中を検索でき、当たりに色が付いて、Ente
 
 test("一覧の検索で開いたメモは、探した言葉に色が付く。ノートブックを開いていれば、まずその中を探す", async ({ page }) => {
   await startLocalVault(page);
+  await newNote(page, "ノートブックの外", "持ち物の一覧");
   await page.getByRole("button", { name: "ノートブックを追加" }).click();
   await page.getByPlaceholder("ノートブックの名前").fill("旅行");
   await page.getByPlaceholder("ノートブックの名前").press("Enter");
-  await newNote(page, "ノートブックの外", "持ち物の一覧");
-  await page.getByRole("button", { name: /^旅行/ }).click();
+  await expect(page.locator(".nav.active", { hasText: "旅行" })).toBeVisible();
   await newNote(page, "沖縄", "持ち物は水着");
 
   await page.keyboard.press("Control+Shift+f");
@@ -50,11 +50,11 @@ test("一覧の検索で開いたメモは、探した言葉に色が付く。�
 
 test("メモ全体の検索は、#タグ と notebook:名前 で絞り込める。本文の色付けは、絞り込みの書き方を除いた言葉にだけ付く", async ({ page }) => {
   await startLocalVault(page);
+  await newNote(page, "家の予算", "予算の見直し #todo");
   await page.getByRole("button", { name: "ノートブックを追加" }).click();
   await page.getByPlaceholder("ノートブックの名前").fill("仕事");
   await page.getByPlaceholder("ノートブックの名前").press("Enter");
-  await newNote(page, "家の予算", "予算の見直し #todo");
-  await page.getByRole("button", { name: /^仕事/ }).click();
+  await expect(page.locator(".nav.active", { hasText: "仕事" })).toBeVisible();
   await newNote(page, "会議の予算", "予算を決める #todo");
   await newNote(page, "会議の記録", "予算の話は来週");
   await page.locator(".nav", { hasText: "すべてのメモ" }).click();

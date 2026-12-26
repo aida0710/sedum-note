@@ -6,6 +6,7 @@ import { translate } from "../i18n/translate";
 import { spaceDisplayName } from "../session/spaceDisplayName";
 import { selectSpace, type Space } from "../session/spaceRegistry";
 import type { Dialogs } from "../shared/DialogProvider";
+import { createAndSelectNotebook } from "./createAndSelectNotebook";
 import { withoutShortcut } from "./openNoteCommands";
 import type { WorkspaceNavigation } from "./useWorkspaceNavigation";
 import type { PaletteCommand } from "./workspacePaletteCandidates";
@@ -20,11 +21,10 @@ type WorkspaceCommandsInput = {
 };
 
 export function workspaceCommands({ repository, navigation, dialogs, spaces, currentSpaceId }: WorkspaceCommandsInput): PaletteCommand[] {
-  // 作ったノートブックを開いて見せる（左の列の「＋」で作ったときと同じ所に並ぶ）。
   const addNotebook = async () => {
     const name = (await dialogs.prompt({ title: translate("sidebar.newNotebook"), message: translate("sidebar.newNotebookPlaceholder"), confirmLabel: translate("common.create") }))?.trim();
     if (name) {
-      navigation.selectView({ kind: "notebook", notebookId: (await repository.createNotebook(name)).id });
+      await createAndSelectNotebook({ repository, navigation, name });
     }
   };
   const spaceCommands = spaces

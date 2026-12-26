@@ -15,7 +15,6 @@ test("メモをノートブックへドラッグすると、そのノートブ�
   await addNotebookOnDesktop(page, "旅行");
   await expect(viewRow(page, "旅行").locator(".count")).toHaveCount(0);
 
-  await viewRow(page, "すべてのメモ").locator(".nav").click();
   await noteRow(page, "買い物").locator(".tree-note").dragTo(viewRow(page, "旅行"));
   await expect(viewRow(page, "旅行").locator(".count")).toHaveText("1");
   await expect(viewRow(page, "未指定").locator(".count")).toHaveCount(0);
@@ -89,14 +88,13 @@ test("メモを畳んだノートブックへ落とすと、移した先を知�
 
 test("メモをドラッグしたまま畳んだノートブックの上にとどまると、そのノートブックが開く", async ({ page }) => {
   await startLocalVault(page);
-  await addNotebookOnDesktop(page, "旅行");
   await createNoteOnDesktop(page, "持ち物");
+  await addNotebookOnDesktop(page, "旅行");
   const travelRow = viewRow(page, "旅行").locator(".nav");
-  await travelRow.click();
+  await expect(travelRow).toHaveAttribute("aria-expanded", "true");
   await travelRow.click();
   await expect(travelRow).toHaveAttribute("aria-expanded", "false");
 
-  await viewRow(page, "すべてのメモ").locator(".nav").click();
   await noteRow(page, "持ち物").locator(".tree-note").hover();
   await page.mouse.down();
   const travelBox = (await travelRow.boundingBox())!;
@@ -718,4 +716,55 @@ test("開いているタブは太字にせず、タブが多いと最小幅ま�
   // アイコンは、メモのノートブック（旅行）の色。
   const notebookColor = await viewRow(page, "旅行").locator(".dot").evaluate((dot) => getComputedStyle(dot).backgroundColor);
   await expect(pinned.locator(".tab-pinned-icon")).toHaveCSS("color", notebookColor);
+});
+
+test("最初のノートブックを作ると、そのノートブックが選ばれて次のメモが中に入り、前からあるメモは「未指定」に見えたまま残る", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "買い物");
+  await addNotebookOnDesktop(page, "旅行");
+  await expect(viewRow(page, "旅行").locator(".nav")).toHaveClass(/active/);
+  await expect(noteRow(page, "買い物")).toHaveCount(1);
+  await expect(noteRow(page, "買い物")).toBeInViewport();
+
+  await createNoteOnDesktop(page, "持ち物");
+  await expect(viewRow(page, "旅行").locator(".count")).toHaveText("1");
+  await expect(noteRow(page, "持ち物")).toBeInViewport();
+});
+
+test("コマンドパレットと検索から開いたメモは、閉じた入れ子のノートブックを開いて左の列に出す。あとで閉じたら閉じたまま", async ({ page }) => {
+  await startLocalVault(page);
+  await addNotebookOnDesktop(page, "旅行");
+  await viewRow(page, "旅行").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "中にノートブックを追加" }).click();
+  await page.getByPlaceholder("ノートブックの名前").fill("京都");
+  await page.getByPlaceholder("ノートブックの名前").press("Enter");
+  await expect(viewRow(page, "京都").locator(".nav")).toHaveClass(/active/);
+  await createNoteOnDesktop(page, "寺の一覧");
+  const travelRow = viewRow(page, "旅行").locator(".nav");
+  const collapseTravel = async () => {
+    await travelRow.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(noteRow(page, "寺の一覧")).toHaveCount(0);
+  };
+  await collapseTravel();
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill("寺の一覧");
+  await page.keyboard.press("Enter");
+  await expect(noteRow(page, "寺の一覧")).toBeInViewport();
+
+  await collapseTravel();
+  await page.keyboard.press("Control+Shift+f");
+  await page.getByPlaceholder("メモを検索").fill("寺の");
+  await noteRow(page, "寺の一覧").locator(".tree-note").click();
+  await page.getByPlaceholder("メモを検索").press("Escape");
+  await expect(viewRow(page, "旅行")).toBeVisible();
+  await expect(noteRow(page, "寺の一覧")).toBeInViewport();
+
+  // 示すのは開いたときだけ。閉じたあとに本文を書いても、開き直さない。
+  await collapseTravel();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("清水寺");
+  await expect(page.locator(".ProseMirror")).toContainText("清水寺");
+  await expect(noteRow(page, "寺の一覧")).toHaveCount(0);
 });

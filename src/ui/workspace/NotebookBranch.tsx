@@ -7,6 +7,7 @@ import type { NotebookTreeNode } from "../../core/notes/noteQueries";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
 import { type NotebookColors, NotebookMark } from "../shared/notebookAppearance";
+import { createAndSelectNotebook } from "./createAndSelectNotebook";
 import { createNoteInView } from "./createNoteInView";
 import { NewNotebookNameRow } from "./SidebarNameRow";
 import { useRowFocusAfterNaming } from "./useRowFocusAfterNaming";
@@ -52,7 +53,7 @@ export function NotebookBranch({ node, depth, notesInView, repository, navigatio
         <NewNotebookNameRow depth={depth + 1} placeholder={translate("sidebar.newNotebookPlaceholder")} onDone={(name) => {
           setAddingChild(false);
           if (name) {
-            void repository.createNotebook(name, notebook.id);
+            void createAndSelectNotebook({ repository, navigation, name, parentId: notebook.id });
           }
         }} />
       )}

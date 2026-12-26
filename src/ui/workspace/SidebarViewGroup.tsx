@@ -145,7 +145,7 @@ export function ViewGroup(props: ViewGroupProps) {
     <>
       {childBranches}
       {/* 空のノートブックに「メモはありません」は出さない（件数を出さないことと開閉の印が無いことで分かる）。 */}
-      {(notebookId === null || notes.length > 0) && <NoteRows notes={notes} view={view} navigation={navigation} repository={repository} depth={depth} allowsPreviewTab />}
+      {(notebookId === null || notes.length > 0) && <NoteRows notes={notes} view={view} navigation={navigation} repository={repository} depth={depth} isInTree />}
     </>
   );
   if (dropsOnWholeGroup) {
@@ -169,12 +169,12 @@ type NoteRowsProps = {
   depth: number | null;
   // 検索の結果なら、行に添える本文の一部（当たった所）。
   snippetOf?: (summary: NoteSummary) => SearchSnippet | null;
-  // 普通に押したメモを、仮のタブで開いてよい一覧か（ノートブックの木の中）。仮のタブで開くのは、設定（previewTabs）で選んだときだけ。
-  // 検索の結果は、いつも普通のタブで開く。
-  allowsPreviewTab: boolean;
+  // ノートブックの木の中の一覧か。普通に押したメモを仮のタブで開くのは、木の中で、設定（previewTabs）で選んだときだけ。
+  // 検索の結果は、いつも普通のタブで開き、検索を閉じたときに木での場所を示す。
+  isInTree: boolean;
 };
 
-export function NoteRows({ notes, view, navigation, repository, depth, snippetOf, allowsPreviewTab }: NoteRowsProps) {
+export function NoteRows({ notes, view, navigation, repository, depth, snippetOf, isInTree }: NoteRowsProps) {
   // 行は描き直しを省く（memo）ので、行が使う値は、変わらない限り同じものを渡す。並びが同じなら同じ配列を渡し、
   // 未送信の印は行ごとの真偽値にする（未送信の ID の Set は、スナップショットのたびに作り直される）。
   const listedNoteIdsText = notes.map(({ note }) => note.id).join(" ");
@@ -182,14 +182,14 @@ export function NoteRows({ notes, view, navigation, repository, depth, snippetOf
   const unsyncedIds = useContext(UnsyncedRecordsContext);
   // 言語を変えたら行の文言を入れ替える（translate は描くときに今の言語を読むので、行を描き直させる）。
   const { language, previewTabs } = useDevicePreferences();
-  const opensInPreviewTab = allowsPreviewTab && previewTabs;
+  const openInKeptTab = isInTree ? navigation.openNoteFromTree : navigation.openNote;
   if (notes.length === 0) {
     return <div className="tree-empty" style={treeDepthStyle(depth)}>{translate("sidebar.noNotes")}</div>;
   }
   return notes.map((summary) => (
     <SidebarNoteRow key={summary.note.id} note={summary.note} view={view} listedNoteIds={listedNoteIds} depth={depth}
-      activeTab={navigation.activeTab} openNote={opensInPreviewTab ? navigation.openNoteInPreviewTab : navigation.openNote}
-      openNoteInNewTab={navigation.openNote} keepPreviewTab={navigation.keepPreviewTab}
+      activeTab={navigation.activeTab} openNote={isInTree && previewTabs ? navigation.openNoteInPreviewTab : openInKeptTab}
+      openNoteInNewTab={openInKeptTab} keepPreviewTab={navigation.keepPreviewTab}
       repository={repository} unsynced={unsyncedIds.has(summary.note.id)} language={language}
       snippet={snippetOf?.(summary) ?? null} />
   ));
@@ -213,7 +213,7 @@ export function SearchResults({ summaries, view, navigation, repository }: Searc
         </button>
       )}
       {summaries.length > 0 && <NoteRows notes={summaries} view={view} navigation={navigation} repository={repository} depth={null}
-        snippetOf={(summary) => searchSnippetOf(summary.plainText, words)} allowsPreviewTab={false} />}
+        snippetOf={(summary) => searchSnippetOf(summary.plainText, words)} isInTree={false} />}
     </>
   );
 }
