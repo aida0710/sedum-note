@@ -1,6 +1,6 @@
 import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { newTestRemoteConfig } from "../integration/testStorage";
-import { createNoteOnDesktop, openSyncedDevice, placeCursorAtBodyEnd, startLocalVault, startSyncedVault, syncNowOnDesktop, unlockApp } from "./devices";
+import { createNoteButton, createNoteOnDesktop, openSyncedDevice, placeCursorAtBodyEnd, startLocalVault, startSyncedVault, syncNowOnDesktop, unlockApp } from "./devices";
 
 const lockScreen = (page: Page) => page.getByRole("heading", { name: "ロックを解除" });
 
@@ -189,4 +189,16 @@ test("同じ出どころの、アプリが開いたのではないページは�
   expect(heard.filter((message) => message.from === "postMessage")).toEqual([]);
   // アプリの通り道に流れたのは、上でこのページが送った頼みだけ。
   expect(heard.filter((message) => message.from === "sedum-note:unlocked-keys").map((message) => (message.data as { kind: string }).kind)).toEqual(["keyRequest"]);
+});
+
+test("何も書いていないメモを別のウィンドウで開いてから、元のタブを閉じても、メモは残って別のウィンドウで書ける", async ({ page, context }) => {
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  const noteWindow = await openNoteWindowByCtrlClick(page, context, "無題のメモ");
+  await expect(noteWindow.locator(".ProseMirror")).toBeVisible();
+  await page.getByRole("tab", { name: "無題のメモ" }).click({ button: "middle" });
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await noteWindow.locator(".ProseMirror").click();
+  await noteWindow.keyboard.type("牛乳と卵を買う");
+  await expect(page.locator(".tree-note", { hasText: "牛乳と卵を買う" })).toBeVisible();
 });

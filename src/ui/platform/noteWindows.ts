@@ -32,7 +32,15 @@ export function canOpenNoteWindows(): boolean {
   return !isAndroidApp();
 }
 
+// このウィンドウから、別のウィンドウで開いたメモ。別のウィンドウを閉じたことは分からないので、開いたことだけを覚える。
+const noteIdsOpenedInNewWindow = new Set<string>();
+
+export function wasOpenedInNewWindow(noteId: string): boolean {
+  return noteIdsOpenedInNewWindow.has(noteId);
+}
+
 export async function openNoteInNewWindow({ noteId, spaceId, title }: { noteId: string; spaceId: string; title: string }): Promise<void> {
+  noteIdsOpenedInNewWindow.add(noteId);
   const query = `?${NOTE_PARAMETER}=${noteId}&${SPACE_PARAMETER}=${encodeURIComponent(spaceId)}`;
   if (!isRunningInTauri()) {
     // Ctrl（Mac では Command）を押したままの押下の処理の中で開くと、Chromium は popup の指定より修飾キーを優先し、同じウィンドウの

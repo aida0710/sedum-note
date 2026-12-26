@@ -15,7 +15,7 @@ import type { WriteQueue } from "../local/serialQueue";
 import { blobBinding } from "../sync/remoteLayout";
 import { changesBodyContent } from "./bodyContentChange";
 import { copyBodyBlocks, replaceBodyWithCopyOf } from "./bodyCopy";
-import { bodyAttachments } from "./bodyText";
+import { bodyAttachments, bodyLinkedNoteIds } from "./bodyText";
 import { databaseViewFromField } from "./databaseView";
 import { isDueTime } from "./dueTimes";
 import { isNotebookWithin } from "./noteQueries";
@@ -97,6 +97,8 @@ type LiveHolder = {
   cachedView: LiveRecord | null;
   // 本文の中身を変えて、まだ「編集した時刻」を書いていない（折りたたみなどの、中身を変えない属性だけの変更は入らない）。
   bodyEdited: boolean;
+  // このウィンドウが作ったメモなら、作り終えたときの revision。今の revision と同じなら、作ってから何も書いていない。
+  revisionWhenCreated: number | null;
 };
 type RemovedHolder = { state: "removed"; removedAt: string; attachmentIds: string[] };
 type Holder = LiveHolder | RemovedHolder;
@@ -211,7 +213,35 @@ export class NoteRepository {
     recordBody(doc).insert(0, [new Y.XmlElement("paragraph")]);
     this.#writeNoteChanges(doc, { title: "", pinned: false, bookmarked: false, trashedAt: null, notebookId: null, ...initial });
     await this.flush();
+    const holder = this.#holders.get(id);
+    if (holder?.state === "live") {
+      holder.revisionWhenCreated = holder.revision;
+    }
     return this.note(id)!;
+  }
+
+  // 題も付けずに作り、そのあと何も書いていないメモなら、完全に削除する。題・本文・期限・ピン留めなどを一度でも変えたメモ
+  //（書いて消したものも）と、ほかのメモが指しているメモは残す。
+  async discardNoteIfUnwritten(id: string): Promise<void> {
+    if (!this.#isUnwrittenNote(id)) {
+      return;
+    }
+    // ほかのウィンドウが書いた中身が、まだ届いていないことがある。手元の保存から取り込んで、確かめ直す。
+    await this.#dependencies.writeQueue.run(async () => {
+      const stored = await this.#dependencies.localStore.getRecordEntry(id);
+      if (stored) {
+        await this.#mergeStoredEntry(stored);
+      }
+    });
+    if (this.#isUnwrittenNote(id)) {
+      await this.removeNotePermanently(id);
+    }
+  }
+
+  #isUnwrittenNote(id: string): boolean {
+    const holder = this.#holders.get(id);
+    return holder?.state === "live" && holder.revisionWhenCreated === holder.revision && this.note(id)?.content.title === ""
+      && !this.notes().some((note) => bodyLinkedNoteIds(note.body).includes(id));
   }
 
   async updateNote(id: string, changes: NoteChanges): Promise<void> {
@@ -600,7 +630,7 @@ export class NoteRepository {
 
   #newDocument(id: string, kind: RecordKind, createdAt = this.#now().toISOString()): Y.Doc {
     const doc = new Y.Doc();
-    this.#holders.set(id, { state: "live", doc, lastStoredSealed: null, revision: 0, cachedView: null, bodyEdited: false });
+    this.#holders.set(id, { state: "live", doc, lastStoredSealed: null, revision: 0, cachedView: null, bodyEdited: false, revisionWhenCreated: null });
     this.#watch(id, doc);
     this.#writeFields(doc, { kind, createdAt });
     return doc;
@@ -613,7 +643,7 @@ export class NoteRepository {
       return;
     }
     const doc = recordDocumentFromState(payload.state);
-    this.#holders.set(id, { state: "live", doc, lastStoredSealed: storedSealed, revision: 0, cachedView: null, bodyEdited: false });
+    this.#holders.set(id, { state: "live", doc, lastStoredSealed: storedSealed, revision: 0, cachedView: null, bodyEdited: false, revisionWhenCreated: null });
     this.#watch(id, doc);
   }
 

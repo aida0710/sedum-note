@@ -806,3 +806,30 @@ test("スマホの一覧では、題の無いメモは本文の 1 行目を題�
   await expect(page.locator(".note-item-title")).toHaveText("牛乳と卵を買う");
   await expect(page.locator(".note-item p")).toHaveText("帰りに郵便局");
 });
+
+test("新しいメモに何も書かずにタブを閉じると、メモは残らない。タブを切り替えただけのメモと、書いたメモは残る", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "買い物");
+  await createNoteButton(page).click();
+  const emptyRow = noteRow(page, "無題のメモ");
+  await expect(emptyRow).toHaveCount(1);
+  await page.getByRole("tab", { name: "買い物" }).click();
+  await expect(page.locator(".tab.on")).toContainText("買い物");
+  await expect(emptyRow).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "無題のメモ" }).click({ button: "middle" });
+  await expect(emptyRow).toHaveCount(0);
+  await page.getByRole("tab", { name: "買い物" }).click({ button: "middle" });
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(noteRow(page, "買い物")).toHaveCount(1);
+});
+
+test("スマホで、新しいメモに何も書かずに一覧へ戻ると、メモは残らない", async ({ page }) => {
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await expect(page.locator(".ProseMirror")).toBeVisible();
+  await page.locator(".phone-back").click();
+  await expect(page.locator(".note-item")).toHaveCount(0);
+  await expect(page.getByText("メモはありません")).toBeVisible();
+});

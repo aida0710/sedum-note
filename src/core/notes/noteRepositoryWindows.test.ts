@@ -126,3 +126,16 @@ describe("同じ手元の保存を 2 つのウィンドウで開く", () => {
     expect(first.unsyncedIds().has(note.id)).toBe(true);
   });
 });
+
+describe("何も書いていないメモを残さない処理と、ほかのウィンドウの編集", () => {
+  it("ほかのウィンドウが書いた本文がまだ届いていなくても、手元の保存にあればメモを残す", async () => {
+    const { first, second, settle } = await twoWindows();
+    const note = await first.createNote();
+    await settle();
+    appendParagraph(second.note(note.id)!.body, "牛乳");
+    // 相手の保存が順番待ちに入った直後で、1 つ目のウィンドウは、まだ書かれたことを知らない。
+    await Promise.all([second.flush(), first.discardNoteIfUnwritten(note.id)]);
+    await settle();
+    expect(bodyLines(first, note.id)).toEqual(["牛乳"]);
+  });
+});

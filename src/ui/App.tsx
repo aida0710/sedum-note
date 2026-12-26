@@ -32,6 +32,7 @@ import { MOBILE_LAYOUT_QUERY, useMediaQuery } from "./shared/useMediaQuery";
 import { DesktopWorkspace } from "./workspace/DesktopWorkspace";
 import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
 import { useDiscardTabsOfRemovedRecords } from "./workspace/useDiscardTabsOfRemovedRecords";
+import { useDiscardUnwrittenNotes } from "./workspace/useDiscardUnwrittenNotes";
 import { useRememberedWorkspaceLayout } from "./workspace/useRememberedWorkspaceLayout";
 import type { UnlockedVault } from "../core/vault/vaultSession";
 import { applyCustomCss } from "./theme/customCss";
@@ -123,6 +124,7 @@ function UnlockedApp({ session, vault }: { session: VaultSession; vault: Unlocke
   const isMobile = useMediaQuery(MOBILE_LAYOUT_QUERY);
   useRememberedWorkspaceLayout({ vault, navigation, enabled: !isNoteWindow && !isMobile });
   useDiscardTabsOfRemovedRecords(vault.repository, navigation);
+  useDiscardUnwrittenNotes(vault.repository, navigation);
   useLaunchRequests(vault.repository, navigation.openNote);
   const updateCheck = useUpdateCheck();
   useTrashRetention(vault, session.syncStatus);
