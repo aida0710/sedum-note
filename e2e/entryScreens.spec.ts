@@ -61,3 +61,15 @@ for (const [screen, viewport] of [["スマホ", PHONE_VIEWPORT], ["PC", DESKTOP_
     expect(Math.abs(card.y + card.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(1);
   });
 }
+
+test("Web 版でメモ帳を開くと、保存したメモを自動で消さないようブラウザに頼む", async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.storage.persisted = async () => false;
+    navigator.storage.persist = async () => {
+      document.documentElement.dataset.askedToPersist = "true";
+      return true;
+    };
+  });
+  await startLocalVault(page);
+  await expect(page.locator("html")).toHaveAttribute("data-asked-to-persist", "true");
+});

@@ -23,6 +23,7 @@ import { useInactivityLock } from "./session/useInactivityLock";
 import { applyResidentAppSetting } from "./platform/residentApp";
 import { canStayResident } from "./platform/runtime";
 import { noteIdOfThisWindow, setWindowTitle, spaceIdOfThisWindow } from "./platform/noteWindows";
+import { requestPersistentStorage } from "./platform/persistentStorage";
 import { CurrentSpaceIdContext } from "./session/currentSpace";
 import { useSpaceRegistry } from "./session/spaceRegistry";
 import { PassphraseConfirmProvider } from "./session/PassphraseConfirmProvider";
@@ -106,6 +107,12 @@ function UnlockedApp({ session, vault }: { session: VaultSession; vault: Unlocke
   const isNoteWindow = windowNoteId !== null;
   const navigation = useWorkspaceNavigation(windowNoteId);
   useDueReminders({ enabled: !isNoteWindow, summaries: snapshot.summaries });
+  // メモを開ける状態になってから頼む（許可を尋ねるブラウザで、何のための許可かが分かるように）。答えは待たない。
+  useEffect(() => {
+    if (!isNoteWindow) {
+      void requestPersistentStorage();
+    }
+  }, [isNoteWindow]);
   // 別のウィンドウの名前は、開いているメモの題にする。
   const windowNoteTitle = windowNoteId === null ? null : vault.repository.note(navigation.activeTab ?? windowNoteId)?.content.title ?? null;
   useEffect(() => {
