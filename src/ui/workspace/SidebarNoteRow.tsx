@@ -5,9 +5,9 @@
 // ドラッグして別の一覧へ落とせる。Shift を押しながら押すと、開かずに範囲を選ぶ（noteSelection.ts）。
 
 import { MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2 } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { NoteView } from "../../core/notes/noteQueries";
-import type { SearchSnippet } from "../../core/notes/noteSearchSnippet";
+import { searchSnippetOf } from "../../core/notes/noteSearchSnippet";
 import type { LiveNote } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { describeError } from "../i18n/describeError";
@@ -57,8 +57,10 @@ type SidebarNoteRowProps = {
   unsynced: boolean;
   // 画面の言語の設定。行は描き直しを省くので、言語を変えたときに描き直すために受け取る。
   language: LanguageChoice;
-  // 検索の結果の行に添える、本文の中で当たった所。無ければ題だけの 1 行。
-  snippet?: SearchSnippet | null;
+  // 検索の結果の行だけに渡す、本文の文字と、探した言葉（文字をそろえたもの）。本文の中で当たった所を、題の下に添える。
+  // 抜き出しは行が作る（渡す側で作ると、渡すたびに別の値になって、行の描き直しを省けない）。
+  searchedText?: string;
+  searchWords?: readonly string[];
 };
 
 // 行は 1 つの一覧に 2,000 件並ぶことがある。本文を打つたびに全部の行を描き直すと、1 文字ごとに数十 ms 止まるので、
@@ -70,7 +72,7 @@ function isSameRow(previous: SidebarNoteRowProps, next: SidebarNoteRowProps): bo
 
 export const SidebarNoteRow = memo(SidebarNoteRowContent, isSameRow);
 
-function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, openNote, openNoteInNewTab, keepPreviewTab, repository, unsynced, snippet = null }: SidebarNoteRowProps) {
+function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, openNote, openNoteInNewTab, keepPreviewTab, repository, unsynced, searchedText, searchWords }: SidebarNoteRowProps) {
   const dialogs = useDialogs();
   const showToast = useToast();
   const spaceId = useCurrentSpaceId();
@@ -81,6 +83,7 @@ function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, op
   const { content } = note;
   const inTrash = content.trashedAt !== null;
   const title = noteDisplayTitle(note);
+  const snippet = useMemo(() => (searchedText === undefined || searchWords === undefined ? null : searchSnippetOf(searchedText, searchWords)), [searchedText, searchWords]);
   // この行からドラッグしている間は、元の行を薄くする（持ち上げたことが分かるように）。
   const dragged = useSidebarDragState()?.dragged;
   const isDragged = dragged?.kind === "notes" && dragged.noteIds.includes(note.id) && dragged.fromViewKey === viewKey(view);

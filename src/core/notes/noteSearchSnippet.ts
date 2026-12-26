@@ -1,7 +1,7 @@
 // メモ全体の検索の結果に添える、本文の中の当たった所と、その前後の文。どの言葉で当たったのかを、題だけでなく
 // 本文の一部で見せる（noteSearchQuery.ts の言葉で探す）。
 
-import { foldWithPositions, originalRangeOf, type TextRange } from "./searchTextFolding";
+import { findFirstFoldedWord } from "./searchTextFolding";
 
 export type SearchSnippet = {
   // 当たった言葉の前の文と後ろの文。本文の途中で切ったときは、切った側に「…」を付ける。
@@ -22,15 +22,7 @@ function singleLine(text: string): string {
 // words は、文字をそろえた探す言葉（NoteSearchQuery.words）。本文で最初に当たった言葉の所を返す。
 // 本文で当たらなければ（題だけで当たった、言葉が無い）null。
 export function searchSnippetOf(plainText: string, words: readonly string[]): SearchSnippet | null {
-  const folded = foldWithPositions(plainText);
-  let found: TextRange | null = null;
-  for (const word of words) {
-    const index = word === "" ? -1 : folded.text.indexOf(word);
-    const range = index === -1 ? null : originalRangeOf(folded, { index, length: word.length });
-    if (range !== null && (found === null || range.index < found.index)) {
-      found = range;
-    }
-  }
+  const found = findFirstFoldedWord(plainText, words);
   if (found === null) {
     return null;
   }
