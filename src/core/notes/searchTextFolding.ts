@@ -39,14 +39,20 @@ export type FoldedText = {
 // 文字列全体をそろえたのと同じ結果になり、まとまりの位置も分かる。
 const CHARACTER_WITH_MARKS = /[\s\S][\p{M}ﾞﾟ]*/gu;
 
+// まとまりごとに、そろえた文字と、元の文字列での位置を返す。
+function* foldedClusters(text: string, options: FoldOptions): Generator<{ foldedCluster: string; start: number; end: number }> {
+  for (const match of text.matchAll(CHARACTER_WITH_MARKS)) {
+    yield { foldedCluster: foldCharacters(match[0], options), start: match.index, end: match.index + match[0].length };
+  }
+}
+
 export function foldWithPositions(text: string, options: FoldOptions = {}): FoldedText {
   const folded: FoldedText = { text: "", originalStarts: [], originalEnds: [] };
-  for (const match of text.matchAll(CHARACTER_WITH_MARKS)) {
-    const foldedCluster = foldCharacters(match[0], options);
+  for (const { foldedCluster, start, end } of foldedClusters(text, options)) {
     folded.text += foldedCluster;
     for (let index = 0; index < foldedCluster.length; index += 1) {
-      folded.originalStarts.push(match.index);
-      folded.originalEnds.push(match.index + match[0].length);
+      folded.originalStarts.push(start);
+      folded.originalEnds.push(end);
     }
   }
   return folded;
@@ -64,12 +70,34 @@ export function originalRangeOf(folded: FoldedText, foldedRange: TextRange): Tex
   return { index: start, length: end - start };
 }
 
-// text の中で、そろえた言葉（foldForSearch を通したもの）が最初に当たる所を、元の文字列の範囲で返す。当たらなければ null。
-export function findFoldedWord(text: string, foldedWord: string): TextRange | null {
-  if (foldedWord === "") {
-    return null;
+// text の中で、そろえた言葉（foldForSearch を通したもの）のどれかが最初に当たる所を、元の文字列の範囲で返す。当たらなければ null。
+// 位置を付けてそろえるのは、文字列全体をまとめてそろえるより何十倍も遅い。先にまとめてそろえて当たった所を見つけ、
+// 位置は、そこまでの文字でだけ数える（検索では、1 文字打つたびに、結果のメモの数だけ呼ばれる）。
+export function findFirstFoldedWord(text: string, foldedWords: readonly string[]): TextRange | null {
+  const foldedText = foldForSearch(text);
+  let first: TextRange | null = null;
+  for (const word of foldedWords) {
+    const index = word === "" ? -1 : foldedText.indexOf(word);
+    if (index !== -1 && (first === null || index < first.index)) {
+      first = { index, length: word.length };
+    }
   }
-  const folded = foldWithPositions(text);
-  const index = folded.text.indexOf(foldedWord);
-  return index === -1 ? null : originalRangeOf(folded, { index, length: foldedWord.length });
+  return first === null ? null : originalRangeIn(text, first);
+}
+
+// foldForSearch(text) の中の範囲を、text の範囲にする。
+function originalRangeIn(text: string, foldedRange: TextRange): TextRange | null {
+  const foldedEnd = foldedRange.index + foldedRange.length;
+  let foldedLength = 0;
+  let originalStart: number | null = null;
+  for (const { foldedCluster, start, end } of foldedClusters(text, {})) {
+    foldedLength += foldedCluster.length;
+    if (originalStart === null && foldedLength > foldedRange.index) {
+      originalStart = start;
+    }
+    if (originalStart !== null && foldedLength >= foldedEnd) {
+      return { index: originalStart, length: end - originalStart };
+    }
+  }
+  return null;
 }

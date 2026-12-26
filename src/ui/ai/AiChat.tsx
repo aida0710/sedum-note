@@ -23,6 +23,7 @@ import { NoteMentionInput } from "./NoteMentionInput";
 import { SavedChatList } from "./SavedChatList";
 import { isReplaceableSelection, replaceSelectedText } from "./selectionReplacement";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { displayTitleOfNoteId, noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type AiChatProps = {
   repository: NoteRepository;
@@ -192,7 +193,7 @@ export function AiChat({ repository, notes, onClose, onOpenAiSettings, onOpenNot
         {messages.length === 0 && <p className="ai-chat-notice">{translate("ai.chatDescription")}</p>}
         {messages.map((message, index) => (
           <AiChatMessageView key={index} message={message} isReceiving={running && index === messages.length - 1} answerActions={answerActionsAt(index)}
-            noteExists={importContext.noteExists} onOpenNote={onOpenNote} onOpenAiSettings={onOpenAiSettings} />
+            noteExists={importContext.noteExists} displayTitleOf={(noteId) => displayTitleOfNoteId(repository, noteId)} onOpenNote={onOpenNote} onOpenAiSettings={onOpenAiSettings} />
         ))}
         {startingToolName && <p className="hint ai-tool-starting">{translate("ai.tool.starting")}</p>}
         {pendingApproval && <AiApprovalCard key={pendingApproval.items[0]?.toolCallId} approval={pendingApproval} />}
@@ -211,7 +212,7 @@ export function AiChat({ repository, notes, onClose, onOpenAiSettings, onOpenNot
           {openNote && (
             <label className="chip toggle">
               <input type="checkbox" checked={includesOpenNote} onChange={(event) => setIncludesOpenNote(event.target.checked)} />
-              <FileText size={ICON_SIZE.chip} />{translate("ai.openNoteChip", { title: openNote.content.title || translate("sidebar.untitled") })}
+              <FileText size={ICON_SIZE.chip} />{translate("ai.openNoteChip", { title: noteDisplayTitle(openNote) })}
             </label>
           )}
           {selectedText !== "" && (
@@ -222,8 +223,8 @@ export function AiChat({ repository, notes, onClose, onOpenAiSettings, onOpenNot
           )}
           {mentionedNotes.map((note) => (
             <span key={note.id} className="chip">
-              <FileText size={ICON_SIZE.chip} />{note.content.title || translate("sidebar.untitled")}
-              <button type="button" aria-label={translate("ai.removeMention", { title: note.content.title })} onClick={() => removeMention(note.id)}>
+              <FileText size={ICON_SIZE.chip} />{noteDisplayTitle(note)}
+              <button type="button" aria-label={translate("ai.removeMention", { title: noteDisplayTitle(note) })} onClick={() => removeMention(note.id)}>
                 <X size={ICON_SIZE.chip} />
               </button>
             </span>

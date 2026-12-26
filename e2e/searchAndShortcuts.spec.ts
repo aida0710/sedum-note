@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { createNoteButton, createNoteOnDesktop, selectSettingsPage, startLocalVault } from "./devices";
+import { createNoteButton, createNoteOnDesktop, openSettingsPage, selectSettingsPage, startLocalVault } from "./devices";
 
 async function newNote(page: Page, title: string, body: string): Promise<void> {
   await createNoteOnDesktop(page, title);
@@ -26,11 +26,11 @@ test("Ctrl+F でメモの中を検索でき、当たりに色が付いて、Ente
 
 test("一覧の検索で開いたメモは、探した言葉に色が付く。ノートブックを開いていれば、まずその中を探す", async ({ page }) => {
   await startLocalVault(page);
+  await newNote(page, "ノートブックの外", "持ち物の一覧");
   await page.getByRole("button", { name: "ノートブックを追加" }).click();
   await page.getByPlaceholder("ノートブックの名前").fill("旅行");
   await page.getByPlaceholder("ノートブックの名前").press("Enter");
-  await newNote(page, "ノートブックの外", "持ち物の一覧");
-  await page.getByRole("button", { name: /^旅行/ }).click();
+  await expect(page.locator(".nav.active", { hasText: "旅行" })).toBeVisible();
   await newNote(page, "沖縄", "持ち物は水着");
 
   await page.keyboard.press("Control+Shift+f");
@@ -50,11 +50,11 @@ test("一覧の検索で開いたメモは、探した言葉に色が付く。�
 
 test("メモ全体の検索は、#タグ と notebook:名前 で絞り込める。本文の色付けは、絞り込みの書き方を除いた言葉にだけ付く", async ({ page }) => {
   await startLocalVault(page);
+  await newNote(page, "家の予算", "予算の見直し #todo");
   await page.getByRole("button", { name: "ノートブックを追加" }).click();
   await page.getByPlaceholder("ノートブックの名前").fill("仕事");
   await page.getByPlaceholder("ノートブックの名前").press("Enter");
-  await newNote(page, "家の予算", "予算の見直し #todo");
-  await page.getByRole("button", { name: /^仕事/ }).click();
+  await expect(page.locator(".nav.active", { hasText: "仕事" })).toBeVisible();
   await newNote(page, "会議の予算", "予算を決める #todo");
   await newNote(page, "会議の記録", "予算の話は来週");
   await page.locator(".nav", { hasText: "すべてのメモ" }).click();
@@ -552,4 +552,36 @@ test("本文で Ctrl+K を押した直後に打った文字は、本文ではな
   await expect(palette.getByRole("combobox")).toHaveValue("直後");
   await page.keyboard.press("Escape");
   await expect(page.locator(".ProseMirror")).toHaveText("本文");
+});
+
+test("検索の結果が多いときは、送るか ↓ で進むと続きが並び、最後のメモまで届く", async ({ page }) => {
+  await startLocalVault(page);
+  await openSettingsPage(page, "データ");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Markdownをインポート" }).click();
+  // 名前の番号が大きいほど一覧の下に来るよう、題の順に並べる。
+  await (await chooser).setFiles(Array.from({ length: 150 }, (_, index) => ({
+    name: `議事録 ${String(index + 1).padStart(3, "0")}.md`, mimeType: "text/markdown", buffer: Buffer.from("予算の話"),
+  })));
+  await expect(page.locator('[data-view-key="all"]')).toContainText("150");
+  await openSettingsPage(page, "一般");
+  await page.getByLabel("メモの並び順").selectOption("title");
+  await page.keyboard.press("Control+Shift+f");
+  await page.getByPlaceholder("メモを検索").fill("予算");
+  await expect(page.getByText("検索結果（150件）")).toBeVisible();
+
+  const lastRow = page.locator(".sidebar .tree-note", { hasText: "議事録 150" });
+  await expect(async () => {
+    await page.locator(".sidebar-scroll").evaluate((area) => area.scrollTo(0, area.scrollHeight));
+    await expect(lastRow).toBeInViewport({ timeout: 200 });
+  }).toPass();
+  await expect(lastRow.locator("mark")).toHaveText("予算");
+
+  // 言葉を打ち直すと、上から並べ直す。↓ を押し続けても、最初に描いた所で止まらない。
+  await page.getByPlaceholder("メモを検索").fill("予算の");
+  await page.locator(".sidebar .tree-note", { hasText: "議事録 001" }).focus();
+  for (let index = 2; index <= 150; index += 1) {
+    await page.keyboard.press("ArrowDown");
+  }
+  await expect(lastRow).toBeFocused();
 });

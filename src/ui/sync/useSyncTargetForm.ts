@@ -6,13 +6,24 @@ import { useState } from "react";
 import { isWebDavConfig, type RemoteConfig } from "../../core/remote/remoteConfig";
 import type { SyncTargetCheck } from "../../core/vault/syncTarget";
 import type { SyncTargetChoice } from "../../core/vault/vaultSession";
+import { WrongSyncKeyError } from "../../core/vault/vaultDocument";
 import { translate } from "../i18n/translate";
 import type { VaultSession } from "../session/useVaultSession";
+import type { InputProblem } from "../shared/FieldError";
 import { EMPTY_REMOTE_CONFIG } from "../shared/RemoteConfigFields";
 import { checkRemoteConfigInput } from "../shared/remoteConfigProblemMessage";
 import { type AsyncAction, useAsyncAction } from "../shared/useAsyncAction";
 import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { chosenSyncKey, findNewSyncKeyProblem, GENERATED_SYNC_KEY, type NewSyncKey } from "./NewSyncKeyChoice";
+
+// 暗号化キーの欄の id。誤りを欄に結び付けて出すのに使う。
+export const EXISTING_SYNC_KEY_FIELD_ID = "sync-key";
+export const NEW_SYNC_KEY_FIELD_ID = "new-sync-key";
+
+// 保存や参加の失敗が、入れた暗号化キーの誤りなら、その欄の id。違えば null。
+export function syncKeyFieldIdOfError(error: unknown): string | null {
+  return error instanceof WrongSyncKeyError ? EXISTING_SYNC_KEY_FIELD_ID : null;
+}
 
 export type SyncTargetForm = {
   remoteConfig: RemoteConfig;
@@ -30,8 +41,8 @@ export type SyncTargetForm = {
   // 空の同期先に作るときの、新しい暗号化キーの決め方（生成するか、自分で入力するか）。
   newSyncKey: NewSyncKey;
   setNewSyncKey: (newSyncKey: NewSyncKey) => void;
-  // 保存に渡す同期先。まだ確かめていない、またはキーが足りなければ、その文。
-  resolveChoice: () => { syncTarget: SyncTargetChoice } | { problem: string };
+  // 保存に渡す同期先。まだ確かめていない、またはキーが足りなければ、その誤り。
+  resolveChoice: () => { syncTarget: SyncTargetChoice } | { problem: InputProblem };
 };
 
 export function useSyncTargetForm(session: VaultSession, initialRemoteConfig: RemoteConfig | null): SyncTargetForm {
@@ -76,21 +87,21 @@ export function useSyncTargetForm(session: VaultSession, initialRemoteConfig: Re
     setNewSyncKey,
     resolveChoice: () => {
       if (checked === null) {
-        return { problem: translate("syncTarget.checkFirst") };
+        return { problem: { fieldId: null, message: translate("syncTarget.checkFirst") } };
       }
       const { inspected } = checked;
       if (inspected.state === "incomplete") {
-        return { problem: translate("syncTarget.incomplete") };
+        return { problem: { fieldId: null, message: translate("syncTarget.incomplete") } };
       }
       if (inspected.state === "existing") {
         return existingSyncKey === ""
-          ? { problem: translate("syncTarget.syncKeyMissing") }
+          ? { problem: { fieldId: EXISTING_SYNC_KEY_FIELD_ID, message: translate("syncTarget.syncKeyMissing") } }
           : { syncTarget: { remoteConfig: checked.remoteConfig, inspected, syncKey: existingSyncKey } };
       }
       const newSyncKeyProblem = findNewSyncKeyProblem(newSyncKey);
       return newSyncKeyProblem === null
         ? { syncTarget: { remoteConfig: checked.remoteConfig, inspected, syncKey: chosenSyncKey(newSyncKey) } }
-        : { problem: newSyncKeyProblem };
+        : { problem: { fieldId: NEW_SYNC_KEY_FIELD_ID, message: newSyncKeyProblem } };
     },
   };
 }

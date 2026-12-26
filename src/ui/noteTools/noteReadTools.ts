@@ -5,6 +5,7 @@ import { ATTACHMENT_HREF_PREFIX } from "../markdown/markdownDocument";
 import { ALWAYS_CURRENT, type NoteTool } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
 import { boundedInteger, ID_SCHEMA, NOTE_ID_PROPERTY, objectSchema, optionalBoolean, optionalString } from "./toolArguments";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 // 検索の結果に付ける本文の抜き書きの長さ（文字数）。
 const SNIPPET_LENGTH = 200;
@@ -65,7 +66,7 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
         const offset = boundedInteger(toolArguments, "offset", { minimum: 0, maximum: Number.MAX_SAFE_INTEGER, fallback: 0 });
         const maxCharacters = boundedInteger(toolArguments, "maxCharacters", { minimum: 1, maximum: Number.MAX_SAFE_INTEGER, fallback: Number.MAX_SAFE_INTEGER });
         return {
-          preview: { kind: "readNote", noteId: note.id, title: note.content.title },
+          preview: { kind: "readNote", noteId: note.id, title: titleOrFirstLine(note) },
           isCurrent: ALWAYS_CURRENT,
           run: async () => ({ ...describeNote(note), ...bodyPartOf(markdownOf(note), { offset, maxCharacters }), attachments: note.content.attachments }),
         };

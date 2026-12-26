@@ -10,6 +10,7 @@ import { translate } from "../i18n/translate";
 import { NoteLinkTargetsContext } from "./noteLinkTargets";
 import { NoteQuerySourceContext } from "./noteQuerySource";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 export const NOTE_QUERY_NODE = "noteQuery";
 // Markdown で条件を書くコードの囲みの言語。
@@ -59,7 +60,7 @@ function NoteQueryView({ node, updateAttributes, editor }: ReactNodeViewProps) {
         {matches.length === 0 && <div className="tree-empty">{translate("query.noResults")}</div>}
         {matches.slice(0, MAX_LISTED_NOTES).map(({ note }) => (
           <button key={note.id} type="button" className="menu-item" onClick={() => openNote(note.id)}>
-            <FileText size={ICON_SIZE.row} /><span className="nav-label">{note.content.title || translate("sidebar.untitled")}</span>
+            <FileText size={ICON_SIZE.row} /><span className="nav-label">{noteDisplayTitle(note)}</span>
           </button>
         ))}
         {matches.length > MAX_LISTED_NOTES && <div className="tree-empty">{translate("query.moreResults", { count: matches.length - MAX_LISTED_NOTES })}</div>}

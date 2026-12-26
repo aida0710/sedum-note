@@ -40,9 +40,13 @@ export type WorkspaceNavigation = {
   activeTab: string | null;
   // 仮のタブ（tabState.ts）。無ければ null。
   previewTab: string | null;
-  // メモを普通のタブで開く。仮のタブで開いていたら、普通のタブにする。
+  // メモを普通のタブで開き、左の列でその場所を示す（useRevealOpenedNote.ts）。仮のタブで開いていたら、普通のタブにする。
   // blockId を渡すと、メモを開いたあと、そのブロックまで送る（ブロックを指すリンクから開いたとき）。
   openNote: (noteId: string, blockId?: string) => void;
+  // 左の列の木に並ぶ行から、メモを普通のタブで開く。押した行がその場所なので、示さない（一覧を開いたり送ったりすると、押した行がずれる）。
+  openNoteFromTree: (noteId: string) => void;
+  // 左の列で場所を示すメモ。開くたびに serial が増える。
+  noteToReveal: { noteId: string; serial: number } | null;
   // メモを仮のタブで開く（左の列でメモを普通に押したとき）。
   openNoteInPreviewTab: (noteId: string) => void;
   // 仮のタブを普通のタブにする（書いた、ダブルクリックした）。tabId が仮のタブでなければ何もしない。
@@ -146,8 +150,11 @@ export function useWorkspaceNavigation(initialNoteId: string | null = null): Wor
   const openNoteInPreviewTab = useCallback((noteId: string) => openTabWith(noteId, openPreviewTabIn), [openTabWith]);
   const keepPreviewTab = useCallback((tabId: string) => setTabs((current) => keepPreviewTabIn(current, tabId)), []);
 
+  const [noteToReveal, setNoteToReveal] = useState<WorkspaceNavigation["noteToReveal"]>(null);
+  const openNoteFromTree = useCallback((noteId: string) => openTabWith(noteId, openKeptTabIn), [openTabWith]);
   const openNote = useCallback((noteId: string, blockId?: string) => {
     openTabWith(noteId, openKeptTabIn);
+    setNoteToReveal((previous) => ({ noteId, serial: (previous?.serial ?? 0) + 1 }));
     // 一覧の行などは、押したときの出来事を 2 つ目の引数に渡してくることがあるので、文字のときだけブロックの指定として読む。
     setBlockToReveal(typeof blockId === "string" ? { noteId, blockId } : null);
   }, [openTabWith]);
@@ -213,8 +220,8 @@ export function useWorkspaceNavigation(initialNoteId: string | null = null): Wor
   }, [setExpanded]);
 
   return {
-    view, selectView, openTabs: tabs.openTabs, activeTab: tabs.activeTab, previewTab: tabs.previewTab, openNote, openNoteInPreviewTab, keepPreviewTab,
-    blockToReveal, openTab, openSettings, closeTab, moveTab,
+    view, selectView, openTabs: tabs.openTabs, activeTab: tabs.activeTab, previewTab: tabs.previewTab, openNote, openNoteFromTree, openNoteInPreviewTab,
+    keepPreviewTab, noteToReveal, blockToReveal, openTab, openSettings, closeTab, moveTab,
     closeOtherTabs: (tabId) => closeTabs(otherTabsThan(tabs, tabId)),
     closeTabsToRight: (tabId) => closeTabs(tabsRightOf(tabs, tabId)),
     splitNoteId, openInSplit: setSplitNoteId, closeSplit,

@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type CorsRule, newTestRemoteConfig, newTestRemoteConfigWithCors } from "../integration/testStorage";
 import type { S3RemoteConfig } from "../src/core/remote/remoteConfig";
 import { S3ObjectStore } from "../src/core/remote/s3ObjectStore";
@@ -56,6 +56,40 @@ test("生成した暗号化キーは 1 度だけ表示され、そのキーと�
   await phone.getByLabel("パスフレーズ").fill(SECOND_DEVICE_PASSPHRASE);
   await phone.getByRole("button", { name: "解除" }).click();
   await expect(phone.getByRole("button", { name: /1 台目で書いたメモ/ }).first()).toBeVisible();
+});
+
+// 最初の画面の下に固定したボタンの行に隠れず、全体が見えているか。
+async function expectShownAboveActionBar(page: Page, target: Locator): Promise<void> {
+  const actionBar = page.locator(".entry-card > .form-actions").last();
+  await expect.poll(async () => {
+    const [targetBox, barBox, cardBox] = [await target.boundingBox(), await actionBar.boundingBox(), await page.locator(".entry-card").boundingBox()];
+    return targetBox !== null && barBox !== null && cardBox !== null && targetBox.y >= cardBox.y && targetBox.y + targetBox.height <= barBox.y;
+  }).toBe(true);
+}
+
+test("スマホで参加するとき、接続を確認すると暗号化キーの欄まで送り、キーが空か違えば、誤りを欄の下に出してその欄へ移る", async ({ browser }) => {
+  const remoteConfig = await newTestRemoteConfig();
+  await openSyncedDevice(browser, { remoteConfig, join: false });
+
+  const phone = await (await browser.newContext({ viewport: PHONE_VIEWPORT, hasTouch: true })).newPage();
+  await openSetupWithSync(phone, remoteConfig, SECOND_DEVICE_PASSPHRASE);
+  await phone.getByRole("button", { name: "接続を確認" }).tap();
+  const syncKeyField = phone.getByLabel("暗号化キー", { exact: true });
+  await expect(phone.getByRole("status")).toContainText("既存のメモが見つかりました");
+  await expectShownAboveActionBar(phone, phone.getByRole("status").getByText("既存のメモが見つかりました"));
+  await expectShownAboveActionBar(phone, syncKeyField);
+
+  await phone.getByRole("button", { name: "参加" }).tap();
+  await expect(syncKeyField).toBeFocused();
+  await expect(syncKeyField).toHaveAccessibleDescription(/暗号化キーを入力してください。/);
+  await expectShownAboveActionBar(phone, phone.getByRole("alert"));
+
+  await syncKeyField.fill("not the encryption key");
+  await expect(phone.getByRole("alert")).toBeHidden();
+  await phone.getByRole("button", { name: "参加" }).tap();
+  await expect(syncKeyField).toHaveAccessibleDescription(/暗号化キーが正しくありません。/);
+  await expect(syncKeyField).toBeFocused();
+  await expectShownAboveActionBar(phone, phone.getByRole("alert"));
 });
 
 test("フォルダを入れずに接続を確認すると、既存のメモのあるフォルダが見つかり、そこに参加できる", async ({ browser }) => {

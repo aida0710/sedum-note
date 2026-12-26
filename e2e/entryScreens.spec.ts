@@ -61,3 +61,19 @@ for (const [screen, viewport] of [["スマホ", PHONE_VIEWPORT], ["PC", DESKTOP_
     expect(Math.abs(card.y + card.height / 2 - viewport.height / 2)).toBeLessThanOrEqual(1);
   });
 }
+
+test("Web 版でメモ帳を開くと、保存したメモを自動で消さないようブラウザに頼む", async ({ page }) => {
+  await page.addInitScript(() => {
+    // 試験の WebKit には navigator.storage が無いので、丸ごと差し替える。
+    const storage: Pick<StorageManager, "persisted" | "persist"> = {
+      persisted: async () => false,
+      persist: async () => {
+        document.documentElement.dataset.askedToPersist = "true";
+        return true;
+      },
+    };
+    Object.defineProperty(navigator, "storage", { value: storage });
+  });
+  await startLocalVault(page);
+  await expect(page.locator("html")).toHaveAttribute("data-asked-to-persist", "true");
+});

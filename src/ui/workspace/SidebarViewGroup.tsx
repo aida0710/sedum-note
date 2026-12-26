@@ -6,7 +6,6 @@ import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { type ReactNode, type Ref, useContext, useEffect, useMemo } from "react";
 import type { NoteSummary, NoteView } from "../../core/notes/noteQueries";
 import { noteTitleFromSearchText, parseNoteSearchQuery } from "../../core/notes/noteSearchQuery";
-import { type SearchSnippet, searchSnippetOf } from "../../core/notes/noteSearchSnippet";
 import { translate } from "../i18n/translate";
 import { useDevicePreferences } from "../preferences/devicePreferences";
 import type { NoteRepository } from "../../core/notes/noteRepository";
@@ -21,6 +20,7 @@ import { SidebarNameRow } from "./SidebarNameRow";
 import { treeDepthStyle } from "../shared/treeDepthStyle";
 import { SidebarNoteRow } from "./SidebarNoteRow";
 import { SidebarCount } from "./SidebarCount";
+import { useGrowingRowCount } from "./useGrowingRowCount";
 import { useMovedNotesToast } from "./useMovedNotesToast";
 import type { NotesInView } from "./useNotesByView";
 import { useTrashWithUndo } from "./useTrashWithUndo";
@@ -145,7 +145,7 @@ export function ViewGroup(props: ViewGroupProps) {
     <>
       {childBranches}
       {/* 空のノートブックに「メモはありません」は出さない（件数を出さないことと開閉の印が無いことで分かる）。 */}
-      {(notebookId === null || notes.length > 0) && <NoteRows notes={notes} view={view} navigation={navigation} repository={repository} depth={depth} allowsPreviewTab />}
+      {(notebookId === null || notes.length > 0) && <NoteRows notes={notes} view={view} navigation={navigation} repository={repository} depth={depth} />}
     </>
   );
   if (dropsOnWholeGroup) {
@@ -167,14 +167,13 @@ type NoteRowsProps = {
   repository: NoteRepository;
   // メモが並ぶ一覧の行の、段の深さ。null は、木の外（検索の結果）。
   depth: number | null;
-  // 検索の結果なら、行に添える本文の一部（当たった所）。
-  snippetOf?: (summary: NoteSummary) => SearchSnippet | null;
-  // 普通に押したメモを、仮のタブで開いてよい一覧か（ノートブックの木の中）。仮のタブで開くのは、設定（previewTabs）で選んだときだけ。
-  // 検索の結果は、いつも普通のタブで開く。
-  allowsPreviewTab: boolean;
+  // 検索の結果なら、探した言葉（文字をそろえたもの）。
+  searchWords?: readonly string[];
+  // 上から何件を描くか。無ければ全部。
+  shownCount?: number;
 };
 
-export function NoteRows({ notes, view, navigation, repository, depth, snippetOf, allowsPreviewTab }: NoteRowsProps) {
+export function NoteRows({ notes, view, navigation, repository, depth, searchWords, shownCount }: NoteRowsProps) {
   // 行は描き直しを省く（memo）ので、行が使う値は、変わらない限り同じものを渡す。並びが同じなら同じ配列を渡し、
   // 未送信の印は行ごとの真偽値にする（未送信の ID の Set は、スナップショットのたびに作り直される）。
   const listedNoteIdsText = notes.map(({ note }) => note.id).join(" ");
@@ -182,16 +181,19 @@ export function NoteRows({ notes, view, navigation, repository, depth, snippetOf
   const unsyncedIds = useContext(UnsyncedRecordsContext);
   // 言語を変えたら行の文言を入れ替える（translate は描くときに今の言語を読むので、行を描き直させる）。
   const { language, previewTabs } = useDevicePreferences();
-  const opensInPreviewTab = allowsPreviewTab && previewTabs;
+  // 普通に押したメモを仮のタブで開くのは、木の中で、設定（previewTabs）で選んだときだけ。
+  // 検索の結果は、いつも普通のタブで開き、検索を閉じたときに木での場所を示す。
+  const isInTree = depth !== null;
+  const openInKeptTab = isInTree ? navigation.openNoteFromTree : navigation.openNote;
   if (notes.length === 0) {
     return <div className="tree-empty" style={treeDepthStyle(depth)}>{translate("sidebar.noNotes")}</div>;
   }
-  return notes.map((summary) => (
+  return notes.slice(0, shownCount).map((summary) => (
     <SidebarNoteRow key={summary.note.id} note={summary.note} view={view} listedNoteIds={listedNoteIds} depth={depth}
-      activeTab={navigation.activeTab} openNote={opensInPreviewTab ? navigation.openNoteInPreviewTab : navigation.openNote}
-      openNoteInNewTab={navigation.openNote} keepPreviewTab={navigation.keepPreviewTab}
+      activeTab={navigation.activeTab} openNote={isInTree && previewTabs ? navigation.openNoteInPreviewTab : openInKeptTab}
+      openNoteInNewTab={openInKeptTab} keepPreviewTab={navigation.keepPreviewTab}
       repository={repository} unsynced={unsyncedIds.has(summary.note.id)} language={language}
-      snippet={snippetOf?.(summary) ?? null} />
+      searchedText={searchWords && summary.plainText} searchWords={searchWords} />
   ));
 }
 
@@ -199,8 +201,9 @@ type SearchResultsProps = { summaries: NoteSummary[]; view: NoteView; navigation
 
 // 検索の結果。行ごとに、本文の中で当たった所と、その前後の文を添える。
 export function SearchResults({ summaries, view, navigation, repository }: SearchResultsProps) {
-  const { words } = parseNoteSearchQuery(navigation.searchText);
+  const { words } = useMemo(() => parseNoteSearchQuery(navigation.searchText), [navigation.searchText]);
   const newNoteTitle = noteTitleFromSearchText(navigation.searchText);
+  const { shownCount, endMark } = useGrowingRowCount({ listKey: `${viewKey(view)} ${navigation.searchText}`, scrollAreaSelector: ".sidebar-scroll" });
   return (
     <>
       <div className="section-title">{translate("sidebar.searchResults", { count: summaries.length })}</div>
@@ -212,8 +215,8 @@ export function SearchResults({ summaries, view, navigation, repository }: Searc
           <Plus size={ICON_SIZE.chip} />{translate("palette.createNote", { title: newNoteTitle })}
         </button>
       )}
-      {summaries.length > 0 && <NoteRows notes={summaries} view={view} navigation={navigation} repository={repository} depth={null}
-        snippetOf={(summary) => searchSnippetOf(summary.plainText, words)} allowsPreviewTab={false} />}
+      {summaries.length > 0 && <NoteRows notes={summaries} view={view} navigation={navigation} repository={repository} depth={null} searchWords={words} shownCount={shownCount} />}
+      {summaries.length > shownCount && <div key={shownCount} ref={endMark} aria-hidden="true" />}
     </>
   );
 }

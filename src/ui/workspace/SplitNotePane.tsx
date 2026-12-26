@@ -11,6 +11,7 @@ import { translate } from "../i18n/translate";
 import type { RepositorySnapshot } from "../session/useRepositorySnapshot";
 import type { WorkspaceNavigation } from "./useWorkspaceNavigation";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type SplitNotePaneProps = {
   note: LiveNote;
@@ -23,7 +24,7 @@ export function SplitNotePane({ note, snapshot, repository, navigation }: SplitN
   return (
     <section className="pane split-pane" aria-label={translate("split.paneLabel")}>
       <header className="split-pane-header">
-        <span className="nav-label">{note.content.title || translate("sidebar.untitled")}</span>
+        <span className="nav-label">{noteDisplayTitle(note)}</span>
         <button type="button" className="icon-button" aria-label={translate("split.close")} title={translate("split.close")} onClick={navigation.closeSplit}>
           <X size={ICON_SIZE.row} />
         </button>

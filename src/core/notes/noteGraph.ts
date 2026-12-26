@@ -3,7 +3,7 @@
 
 import type { NoteSummary } from "./noteQueries";
 
-export type GraphNode = { noteId: string; title: string; linkCount: number };
+export type GraphNode = { noteId: string; linkCount: number };
 export type GraphEdge = { fromNoteId: string; toNoteId: string };
 export type NoteGraph = { nodes: GraphNode[]; edges: GraphEdge[] };
 export type GraphPoint = { x: number; y: number };
@@ -28,7 +28,7 @@ export function buildNoteGraph(summaries: NoteSummary[]): NoteGraph {
     linkCounts.set(edge.fromNoteId, (linkCounts.get(edge.fromNoteId) ?? 0) + 1);
     linkCounts.set(edge.toNoteId, (linkCounts.get(edge.toNoteId) ?? 0) + 1);
   }
-  return { nodes: visible.map((summary) => ({ noteId: summary.note.id, title: summary.note.content.title, linkCount: linkCounts.get(summary.note.id) ?? 0 })), edges };
+  return { nodes: visible.map((summary) => ({ noteId: summary.note.id, linkCount: linkCounts.get(summary.note.id) ?? 0 })), edges };
 }
 
 // 力をくり返し当てる回数。これ以上増やしても、数百の点では置き方がほとんど変わらない。

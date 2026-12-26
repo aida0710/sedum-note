@@ -2,7 +2,7 @@
 
 import { excerptAt } from "../../core/notes/textExcerpt";
 import { withReadableDueMarks } from "../shared/readableDueMarks";
-import { findFoldedWord, foldForSearch } from "../../core/notes/searchTextFolding";
+import { findFirstFoldedWord, foldForSearch } from "../../core/notes/searchTextFolding";
 import { containsAllWords, searchWordsOf } from "../shared/searchWords";
 
 // create は、打った言葉を題にして新しいメモを作る項目（候補からではなく、パレットが最後に足す）。
@@ -23,6 +23,8 @@ export type PaletteItem = {
 export type PaletteCandidate = PaletteItem & {
   // 名前のほかに、言葉が当たってよい文字（メモの本文、設定のページの名前）。
   extraText: string;
+  // メモの題（題の無いメモは空の文字）。label は本文の 1 行目のことがあるので、同じ題のメモがあるかは、これで確かめる。
+  noteTitle?: string;
   // 新しいものを先に出すための時刻（メモ）。無ければ並べた順。
   updatedAt?: string;
   // 何も打っていないときにも、最近のメモの下に並べる、よく使う操作か。
@@ -39,7 +41,7 @@ const MAX_RECENT_NOTES = 8;
 
 // 本文の中の、最初の言葉が当たった所の前後を 1 行にして出す。
 function excerptAround(text: string, word: string): string {
-  const match = findFoldedWord(text, word);
+  const match = findFirstFoldedWord(text, [word]);
   return match === null ? "" : withReadableDueMarks(excerptAt(text, match));
 }
 

@@ -9,11 +9,13 @@ import { translate } from "../i18n/translate";
 import { useDevicePreferences } from "../preferences/devicePreferences";
 import type { RepositorySnapshot } from "../session/useRepositorySnapshot";
 import { assignNotebookColors } from "../shared/notebookAppearance";
+import { createAndSelectNotebook } from "./createAndSelectNotebook";
 import { NewNotebookNameRow } from "./SidebarNameRow";
 import { NotebookBranch } from "./NotebookBranch";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { SearchResults, ViewGroup } from "./SidebarViewGroup";
 import { useNotesByView } from "./useNotesByView";
+import { useRevealOpenedNote } from "./useRevealOpenedNote";
 import { isNotebookDrag } from "./notebookDrag";
 import { NotebookSectionTitle } from "./NotebookSectionTitle";
 import { isNoteDrag } from "./noteDrag";
@@ -54,6 +56,8 @@ export function Sidebar({ snapshot, repository, navigation, onCreateNote, onEnte
   const { noteSortOrder } = useDevicePreferences();
   const notesInView = useNotesByView(summaries, noteSortOrder);
   const searching = navigation.searchText.trim() !== "";
+  const scrollArea = useRef<HTMLDivElement>(null);
+  useRevealOpenedNote({ scrollArea, navigation, snapshot, showsTree: !searching });
 
   // 検索の欄を開く合図（ショートカット）が来たら開く。開いていれば、欄にカーソルを置き直す。
   const searchInput = useRef<HTMLInputElement>(null);
@@ -141,7 +145,7 @@ export function Sidebar({ snapshot, repository, navigation, onCreateNote, onEnte
       )}
       <button className="new-note" onClick={onCreateNote}><Plus size={ICON_SIZE.button} />{translate("common.createNote")}</button>
       {/* 落とせる一覧の外（タグ、見出し、行の間）に来たら、落とし先の光りを消す。一覧の外へ出たときも消す。 */}
-      <div className="sidebar-scroll" onKeyDown={moveFocusBetweenRows}
+      <div ref={scrollArea} className="sidebar-scroll" onKeyDown={moveFocusBetweenRows}
         onDragOver={(event) => (isNoteDrag(event) || isNotebookDrag(event)) && markSidebarDropTarget(null)}
         onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && markSidebarDropTarget(null)}>
         {searching ? (
@@ -185,7 +189,7 @@ export function Sidebar({ snapshot, repository, navigation, onCreateNote, onEnte
               <NewNotebookNameRow depth={0} placeholder={translate("sidebar.newNotebookPlaceholder")} onDone={(name) => {
                 setAddingNotebook(false);
                 if (name) {
-                  void repository.createNotebook(name);
+                  void createAndSelectNotebook({ repository, navigation, name });
                 }
               }} />
             )}

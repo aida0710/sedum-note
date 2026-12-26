@@ -12,14 +12,16 @@ import { translate } from "../i18n/translate";
 import { updateDevicePreferences, useDevicePreferences } from "../preferences/devicePreferences";
 import type { SyncTargetConnection, VaultSession } from "../session/useVaultSession";
 import { CorsGuide } from "../shared/CorsGuide";
+import { focusFieldWithError, type InputProblem, useFocusOnFieldError } from "../shared/FieldError";
 import { formatDateTime } from "../shared/formatTime";
 import { ProgressStatus } from "../shared/ProgressStatus";
+import { scrollIntoViewWhenShown } from "../shared/scrollIntoViewWhenShown";
 import { useAsyncAction } from "../shared/useAsyncAction";
 import { useForgetProblemsOnEdit } from "../shared/useForgetProblemsOnEdit";
 import { SyncSetupExportDialog } from "../sync/SyncSetupExportDialog";
 import { SyncSetupImport } from "../sync/SyncSetupImport";
 import { SyncTargetFields } from "../sync/SyncTargetFields";
-import { useSyncTargetForm } from "../sync/useSyncTargetForm";
+import { syncKeyFieldIdOfError, useSyncTargetForm } from "../sync/useSyncTargetForm";
 import { SettingCheckboxRow } from "./SettingRow";
 import { SyncKeySection } from "./SyncKeySection";
 import { preventSubmitByImeKey } from "../shared/imeKeyEvent";
@@ -71,9 +73,9 @@ function SyncTargetEditor({ session, vault, onClose }: SyncTargetEditorProps) {
   // 入れ始めたときの同期先と違うか、確かめた結果か暗号化キーかパスフレーズを入れていれば、打ちかけ。
   const [initialRemoteConfig] = useState(form.remoteConfig);
   useUnsavedSettingsDraft("syncTarget", JSON.stringify(form.remoteConfig) !== JSON.stringify(initialRemoteConfig) || form.checked !== null || passphrase !== "");
-  const [problem, setProblem] = useState<string | null>(null);
+  const [inputProblem, setInputProblem] = useState<InputProblem | null>(null);
   const save = useAsyncAction((input: SyncTargetConnection, { reportProgress }) => session.connectSyncTarget({ ...input, reportProgress }));
-  useForgetProblemsOnEdit(() => { setProblem(null); save.clearError(); }, [passphrase, form.remoteConfig, form.existingSyncKey, form.newSyncKey]);
+  useForgetProblemsOnEdit(() => { setInputProblem(null); save.clearError(); }, [passphrase, form.remoteConfig, form.existingSyncKey, form.newSyncKey]);
   const placesNewVault = form.checked?.inspected.state === "empty";
   // 確かめた同期先が、このデバイスのメモと同じ vault のものか。
   const isOwnVault = (checked: SyncTargetCheck) => checked.inspected.state === "existing" && checked.inspected.vaultId === vault.vaultId;
@@ -85,23 +87,28 @@ function SyncTargetEditor({ session, vault, onClose }: SyncTargetEditorProps) {
       ? { syncTarget: { remoteConfig: checked.remoteConfig, inspected: checked.inspected, syncKey: null } }
       : form.resolveChoice();
     if ("problem" in choice) {
-      setProblem(choice.problem);
+      setInputProblem(choice.problem);
+      if (choice.problem.fieldId !== null) {
+        focusFieldWithError(choice.problem.fieldId);
+      }
       return;
     }
-    setProblem(null);
+    setInputProblem(null);
     if (await save.run({ syncTarget: choice.syncTarget, passphrase: placesNewVault ? passphrase : null })) {
       onClose?.();
     }
   };
   // 別のメモがある場所は、同期先にできない（知らせは SyncTargetFields が出す）。
   const holdsOtherVault = form.checked?.inspected.state === "existing" && !isOwnVault(form.checked);
-  const message = problem ?? save.errorMessage;
+  const saveErrorFieldId = syncKeyFieldIdOfError(save.error);
+  useFocusOnFieldError(saveErrorFieldId, save.error);
+  const problem: InputProblem | null = inputProblem ?? (save.errorMessage === null ? null : { fieldId: saveErrorFieldId, message: save.errorMessage });
   return (
     <>
       {/* 取り込みの欄は form の外に置く（暗号化キーの欄の Enter で、下の「保存」が送られないように）。 */}
       <SyncSetupImport form={form} />
     <form className="sync-target-editor" onKeyDown={preventSubmitByImeKey} onSubmit={submit}>
-      <SyncTargetFields form={form} isOwnVault={isOwnVault} />
+      <SyncTargetFields form={form} problem={problem} isOwnVault={isOwnVault} />
       {placesNewVault && (
         <div className="field">
           <label htmlFor="sync-passphrase">{translate("settings.syncPassphrase")}</label>
@@ -109,7 +116,7 @@ function SyncTargetEditor({ session, vault, onClose }: SyncTargetEditorProps) {
           <span className="hint">{translate("settings.syncPassphraseHint")}</span>
         </div>
       )}
-      {message && <div className="form-error" role="alert">{message}</div>}
+      {problem?.fieldId === null && <div ref={scrollIntoViewWhenShown} className="form-error" role="alert">{problem.message}</div>}
       <div className="form-actions">
         {save.busy && <ProgressStatus label={translate("settings.syncSaving")} progress={save.progress} />}
         {form.checked === null && <span className="hint">{translate("syncTarget.checkFirst")}</span>}

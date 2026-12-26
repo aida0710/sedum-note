@@ -9,13 +9,15 @@ import { AiMarkdown } from "./AiMarkdown";
 import { AiToolActivityLine } from "./AiToolActivityLine";
 import { ICON_SIZE } from "../shared/iconSizes";
 
-function AttachmentChips({ attachments }: { attachments: AiAttachment[] }) {
+type AttachmentChipsProps = Pick<AiChatMessageViewProps, "displayTitleOf"> & { attachments: AiAttachment[] };
+
+function AttachmentChips({ attachments, displayTitleOf }: AttachmentChipsProps) {
   return (
     <div className="ai-context">
       {attachments.map((attachment, index) => (
         <span key={index} className="chip">
           {attachment.kind === "note" ? <FileText size={ICON_SIZE.chip} /> : <TextSelect size={ICON_SIZE.chip} />}
-          {attachment.kind === "note" ? attachment.title || translate("sidebar.untitled") : translate("ai.selectionChip", { count: attachment.text.length })}
+          {attachment.kind === "note" ? attachment.title || displayTitleOf(attachment.noteId) : translate("ai.selectionChip", { count: attachment.text.length })}
         </span>
       ))}
     </div>
@@ -38,15 +40,17 @@ type AiChatMessageViewProps = {
   isReceiving: boolean;
   answerActions: AnswerActions;
   noteExists: (noteId: string) => boolean;
+  // 題を付けずに添えたメモの、今の名前。
+  displayTitleOf: (noteId: string) => string;
   onOpenNote: (noteId: string) => void;
   onOpenAiSettings: () => void;
 };
 
-export function AiChatMessageView({ message, isReceiving, answerActions, noteExists, onOpenNote, onOpenAiSettings }: AiChatMessageViewProps) {
+export function AiChatMessageView({ message, isReceiving, answerActions, noteExists, displayTitleOf, onOpenNote, onOpenAiSettings }: AiChatMessageViewProps) {
   if (message.role === "user") {
     return (
       <div className="ai-message user">
-        {message.attachments.length > 0 && <AttachmentChips attachments={message.attachments} />}
+        {message.attachments.length > 0 && <AttachmentChips attachments={message.attachments} displayTitleOf={displayTitleOf} />}
         <div className="ai-message-text">{message.text}</div>
       </div>
     );

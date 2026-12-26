@@ -85,6 +85,8 @@ import { NoteFootnotes } from "./NoteFootnotes";
 import { isAudioRecordingAvailable, useAudioRecorder } from "./useAudioRecorder";
 import { useAiChatSession } from "../ai/aiChatSession";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { displayTitleOfNoteId } from "../shared/noteDisplayTitle";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 type NoteEditorProps = {
   note: LiveNote;
@@ -143,7 +145,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
 
   // 結合は、選んだメモの本文をこのメモに足して、選んだメモをゴミ箱に入れる。選んだだけで進めず、確かめてから行う。
   const mergeAfterConfirming = async (pickedNoteId: string) => {
-    const title = repository.note(pickedNoteId)?.content.title || translate("sidebar.untitled");
+    const title = displayTitleOfNoteId(repository, pickedNoteId);
     if (await dialogs.confirm({ message: translate("editor.mergeNoteConfirm", { title }), confirmLabel: translate("editor.mergeNoteSubmit") })) {
       await repository.mergeNoteInto(noteId, pickedNoteId);
     }
@@ -339,7 +341,7 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
   };
   const templates = repository.notes()
     .filter((candidate) => candidate.content.isTemplate && candidate.content.trashedAt === null && candidate.id !== noteId)
-    .map((template) => ({ id: template.id, title: template.content.title }));
+    .map((template) => ({ id: template.id, title: titleOrFirstLine(template) }));
   slashMenuController.actions = {
     pickImage, pickFile, pickNoteLink, pickBlockLink, pickBlockEmbed, scanDocument: () => scanInput.current?.click(), pickTaskDue: () => setDueTarget("task"), templates, insertTemplate,
     startRecording: isAudioRecordingAvailable() && !audioRecorder.recording ? audioRecorder.toggle : undefined,

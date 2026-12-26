@@ -15,7 +15,6 @@ test("メモをノートブックへドラッグすると、そのノートブ�
   await addNotebookOnDesktop(page, "旅行");
   await expect(viewRow(page, "旅行").locator(".count")).toHaveCount(0);
 
-  await viewRow(page, "すべてのメモ").locator(".nav").click();
   await noteRow(page, "買い物").locator(".tree-note").dragTo(viewRow(page, "旅行"));
   await expect(viewRow(page, "旅行").locator(".count")).toHaveText("1");
   await expect(viewRow(page, "未指定").locator(".count")).toHaveCount(0);
@@ -89,14 +88,13 @@ test("メモを畳んだノートブックへ落とすと、移した先を知�
 
 test("メモをドラッグしたまま畳んだノートブックの上にとどまると、そのノートブックが開く", async ({ page }) => {
   await startLocalVault(page);
-  await addNotebookOnDesktop(page, "旅行");
   await createNoteOnDesktop(page, "持ち物");
+  await addNotebookOnDesktop(page, "旅行");
   const travelRow = viewRow(page, "旅行").locator(".nav");
-  await travelRow.click();
+  await expect(travelRow).toHaveAttribute("aria-expanded", "true");
   await travelRow.click();
   await expect(travelRow).toHaveAttribute("aria-expanded", "false");
 
-  await viewRow(page, "すべてのメモ").locator(".nav").click();
   await noteRow(page, "持ち物").locator(".tree-note").hover();
   await page.mouse.down();
   const travelBox = (await travelRow.boundingBox())!;
@@ -718,4 +716,120 @@ test("開いているタブは太字にせず、タブが多いと最小幅ま�
   // アイコンは、メモのノートブック（旅行）の色。
   const notebookColor = await viewRow(page, "旅行").locator(".dot").evaluate((dot) => getComputedStyle(dot).backgroundColor);
   await expect(pinned.locator(".tab-pinned-icon")).toHaveCSS("color", notebookColor);
+});
+
+test("最初のノートブックを作ると、そのノートブックが選ばれて次のメモが中に入り、前からあるメモは「未指定」に見えたまま残る", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "買い物");
+  await addNotebookOnDesktop(page, "旅行");
+  await expect(viewRow(page, "旅行").locator(".nav")).toHaveClass(/active/);
+  await expect(noteRow(page, "買い物")).toHaveCount(1);
+  await expect(noteRow(page, "買い物")).toBeInViewport();
+
+  await createNoteOnDesktop(page, "持ち物");
+  await expect(viewRow(page, "旅行").locator(".count")).toHaveText("1");
+  await expect(noteRow(page, "持ち物")).toBeInViewport();
+});
+
+test("コマンドパレットと検索から開いたメモは、閉じた入れ子のノートブックを開いて左の列に出す。あとで閉じたら閉じたまま", async ({ page }) => {
+  await startLocalVault(page);
+  await addNotebookOnDesktop(page, "旅行");
+  await viewRow(page, "旅行").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "中にノートブックを追加" }).click();
+  await page.getByPlaceholder("ノートブックの名前").fill("京都");
+  await page.getByPlaceholder("ノートブックの名前").press("Enter");
+  await expect(viewRow(page, "京都").locator(".nav")).toHaveClass(/active/);
+  await createNoteOnDesktop(page, "寺の一覧");
+  const travelRow = viewRow(page, "旅行").locator(".nav");
+  const collapseTravel = async () => {
+    await travelRow.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(noteRow(page, "寺の一覧")).toHaveCount(0);
+  };
+  await collapseTravel();
+
+  await page.keyboard.press("Control+k");
+  await page.getByRole("dialog").getByRole("combobox").fill("寺の一覧");
+  await page.keyboard.press("Enter");
+  await expect(noteRow(page, "寺の一覧")).toBeInViewport();
+
+  await collapseTravel();
+  await page.keyboard.press("Control+Shift+f");
+  await page.getByPlaceholder("メモを検索").fill("寺の");
+  await noteRow(page, "寺の一覧").locator(".tree-note").click();
+  await page.getByPlaceholder("メモを検索").press("Escape");
+  await expect(viewRow(page, "旅行")).toBeVisible();
+  await expect(noteRow(page, "寺の一覧")).toBeInViewport();
+
+  // 示すのは開いたときだけ。閉じたあとに本文を書いても、開き直さない。
+  await collapseTravel();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("清水寺");
+  await expect(page.locator(".ProseMirror")).toContainText("清水寺");
+  await expect(noteRow(page, "寺の一覧")).toHaveCount(0);
+});
+
+test("題の無いメモは、左の列・タブ・コマンドパレットに本文の 1 行目で出る。複製の題には使わない", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("牛乳と卵を買う");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("帰りに郵便局");
+  const row = page.locator(".sidebar button.tree-note");
+  await expect(row).toHaveText("牛乳と卵を買う");
+  await expect(page.getByRole("tab", { name: "牛乳と卵を買う" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").fill("牛乳と卵を買う");
+  await expect(palette.getByRole("option", { name: "牛乳と卵を買う", exact: true })).toBeVisible();
+  // 同じ題のメモは無いので、その題で新しく作れる。
+  await expect(palette.getByRole("option", { name: "「牛乳と卵を買う」というタイトルでメモを作成" })).toBeVisible();
+  await palette.getByRole("combobox").fill(">複製");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".tab.on")).toContainText("無題のメモ");
+
+  await page.getByPlaceholder("タイトル").first().fill("買い物");
+  await expect(row.filter({ hasText: "買い物" })).toBeVisible();
+});
+
+test("スマホの一覧では、題の無いメモは本文の 1 行目を題の所に出し、要約には続きを出す", async ({ page }) => {
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("牛乳と卵を買う");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("帰りに郵便局");
+  await page.locator(".phone-back").click();
+  await expect(page.locator(".note-item-title")).toHaveText("牛乳と卵を買う");
+  await expect(page.locator(".note-item p")).toHaveText("帰りに郵便局");
+});
+
+test("新しいメモに何も書かずにタブを閉じると、メモは残らない。タブを切り替えただけのメモと、書いたメモは残る", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "買い物");
+  await createNoteButton(page).click();
+  const emptyRow = noteRow(page, "無題のメモ");
+  await expect(emptyRow).toHaveCount(1);
+  await page.getByRole("tab", { name: "買い物" }).click();
+  await expect(page.locator(".tab.on")).toContainText("買い物");
+  await expect(emptyRow).toHaveCount(1);
+
+  await page.getByRole("tab", { name: "無題のメモ" }).click({ button: "middle" });
+  await expect(emptyRow).toHaveCount(0);
+  await page.getByRole("tab", { name: "買い物" }).click({ button: "middle" });
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(noteRow(page, "買い物")).toHaveCount(1);
+});
+
+test("スマホで、新しいメモに何も書かずに一覧へ戻ると、メモは残らない", async ({ page }) => {
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await expect(page.locator(".ProseMirror")).toBeVisible();
+  await page.locator(".phone-back").click();
+  await expect(page.locator(".note-item")).toHaveCount(0);
+  await expect(page.getByText("メモはありません")).toBeVisible();
 });

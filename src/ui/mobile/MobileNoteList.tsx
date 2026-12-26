@@ -22,6 +22,7 @@ import { LIST_ROW_NOTE_ID_ATTRIBUTE, useRememberedListScroll } from "./remembere
 import { type PullState, usePullToSync } from "./usePullToSync";
 import { useSwipeActions } from "./useSwipeActions";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 export function listTitle(view: NoteView, notebooks: WorkspaceProps["snapshot"]["notebooks"]): string {
   if (view.kind === "notebook") {
@@ -109,11 +110,17 @@ export function NoteList({ title, summaries, notebooks, view, listKey, showChips
   );
 }
 
+// 題の無いメモは、本文の 1 行目を題の所に出す。要約には、その続きを出す。
+function withoutFirstLine(plainText: string): string {
+  return plainText.split("\n").slice(1).join("\n");
+}
+
 type NoteListItemProps = { summary: NoteSummary; notebooks: LiveNotebook[]; notebookColors: NotebookColors; repository: NoteRepository; onOpen: (noteId: string) => void };
 
 function NoteListItem({ summary, notebooks, notebookColors, repository, onOpen }: NoteListItemProps) {
   const { note, plainText } = summary;
   const { pinned, isTemplate, trashedAt } = note.content;
+  const hasTitle = note.content.title !== "";
   const unsyncedIds = useContext(UnsyncedRecordsContext);
   const moveToTrash = useTrashWithUndo(repository);
   // ゴミ箱の中のメモは払えない。テンプレートはピン留めしない（テンプレートの一覧はピン留めで並べない）。
@@ -131,9 +138,9 @@ function NoteListItem({ summary, notebooks, notebookColors, repository, onOpen }
       </span>
       <span className="swipe-action swipe-action-left" aria-hidden="true"><Trash2 size={ICON_SIZE.button} />{translate("editor.moveToTrash")}</span>
       <button ref={swipe.itemRef} className="note-item" {...swipe.handlers} onClick={() => onOpen(note.id)}>
-        <h3>{unsyncedIds.has(note.id) && <span className="unsynced-dot" title={translate("editor.unsynced")} />}{pinned && <Pin size={ICON_SIZE.chip} className="pin" />}<span className="note-item-title">{note.content.title || translate("sidebar.untitled")}</span></h3>
+        <h3>{unsyncedIds.has(note.id) && <span className="unsynced-dot" title={translate("editor.unsynced")} />}{pinned && <Pin size={ICON_SIZE.chip} className="pin" />}<span className={`note-item-title${hasTitle ? "" : " untitled"}`}>{noteDisplayTitle(note)}</span></h3>
         {firstImage && thumbnail.state === "ready" && <img className="thumb" src={thumbnail.url} alt="" />}
-        <p>{withReadableDueMarks(plainText)}</p>
+        <p>{withReadableDueMarks(hasTitle ? plainText : withoutFirstLine(plainText))}</p>
         {/* ノートブックは、PC の左の列と同じ色の印を付けて出す（どのノートブックのメモかを、色でも見分けられる）。 */}
         <span className="meta">
           {formatShortDate(note.updatedAt)}

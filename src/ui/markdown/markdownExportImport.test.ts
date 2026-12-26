@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { appendAttachmentImage, appendParagraph } from "../../core/notes/bodyFixtures";
 import * as Y from "yjs";
-import { bodyPlainText, FOOTNOTE_NODE } from "../../core/notes/bodyText";
+import { bodyLinkedNoteIds, bodyPlainText, FOOTNOTE_NODE } from "../../core/notes/bodyText";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { exportNotesAsFiles } from "./noteFileExport";
@@ -86,7 +86,7 @@ describe("Markdown の書き出しと取り込み", () => {
     const exported = await exportAll(repository);
     expect([exported.suggestedName, exported.mimeType]).toEqual(["買い物.md", "text/markdown"]);
     // 試験のメモは、作ったときの空の段落の後ろに本文が入るので、本文の前の空行の数は問わない。
-    expect(strFromU8(exported.bytes)).toMatch(/^---\ntitle: "買い物"\ncreated: "[^"]+"\nupdated: "[^"]+"\n---\n\s*牛乳\n?$/);
+    expect(strFromU8(exported.bytes)).toMatch(/^---\ntitle: "買い物"\ncreated: "[^"]+"\nupdated: "[^"]+"\nsedum-note-id: "[0-9a-f]{32}"\n---\n\s*牛乳\n?$/);
   });
 
   it("タイトルの書いていない Markdown は、ファイル名をタイトルにする。Markdown が 1 つも無ければ断る", async () => {
@@ -160,3 +160,85 @@ describe("テキストの書き出しの脚注", () => {
   });
 });
 
+
+// 本文に、ほかのメモを指すノード（noteLink か blockEmbed）を 1 つ足す。
+function appendNoteReference(body: Y.XmlFragment, nodeName: "noteLink" | "blockEmbed", { noteId, blockId = null }: { noteId: string; blockId?: string | null }): void {
+  const reference = new Y.XmlElement(nodeName);
+  reference.setAttribute("noteId", noteId);
+  if (blockId !== null) {
+    reference.setAttribute("blockId", blockId);
+  }
+  if (nodeName === "blockEmbed") {
+    body.insert(body.length, [reference]);
+    return;
+  }
+  const paragraph = new Y.XmlElement("paragraph");
+  paragraph.insert(0, [new Y.XmlText("参照: "), reference]);
+  body.insert(body.length, [paragraph]);
+}
+
+// 本文の中の、ほかのメモを指すノードを「種類 メモの題 #ブロック」の形で並べる。
+function referencesIn(repository: NoteRepository, title: string): string[] {
+  const references: string[] = [];
+  const visit = (node: unknown): void => {
+    if (node instanceof Y.XmlElement && (node.nodeName === "noteLink" || node.nodeName === "blockEmbed")) {
+      const blockId = node.getAttribute("blockId");
+      references.push(`${node.nodeName} ${repository.note(String(node.getAttribute("noteId")))?.content.title}${blockId ? ` #${blockId}` : ""}`);
+    }
+    if (node instanceof Y.XmlElement || node instanceof Y.XmlFragment) {
+      node.toArray().forEach(visit);
+    }
+  };
+  visit(repository.notes().find((note) => note.content.title === title)!.body);
+  return references;
+}
+
+describe("書き出したファイルを取り込み直したときの、メモの間のリンクと作成日時", () => {
+  it("リンク・ブロックへのリンク・埋め込みは、一緒に取り込んだメモを指す。互いに指していても、題の無いメモを指していても戻る", async () => {
+    const source = await newRepository();
+    const plan = await source.createNote({ title: "計画" });
+    const packing = await source.createNote({ title: "持ち物" });
+    const untitled = await source.createNote({ title: "" });
+    appendNoteReference(plan.body, "noteLink", { noteId: packing.id });
+    appendNoteReference(plan.body, "noteLink", { noteId: packing.id, blockId: "1a-2b" });
+    appendNoteReference(plan.body, "noteLink", { noteId: untitled.id });
+    appendNoteReference(packing.body, "blockEmbed", { noteId: plan.id, blockId: "3c-4d" });
+
+    const target = await newRepository();
+    await importMarkdownNotes(target, unzipToSources((await exportAll(source)).bytes));
+    expect(referencesIn(target, "計画")).toEqual(["noteLink 持ち物", "noteLink 持ち物 #1a-2b", "noteLink "]);
+    expect(referencesIn(target, "持ち物")).toEqual(["blockEmbed 計画 #3c-4d"]);
+  });
+
+  it("書き出した元のメモ帳に取り込むと、取り込んだメモは取り込んだ写しを指し、一緒に取り込まなかったメモへのリンクは元のメモを指す", async () => {
+    const repository = await newRepository();
+    const plan = await repository.createNote({ title: "計画" });
+    const packing = await repository.createNote({ title: "持ち物" });
+    const budget = await repository.createNote({ title: "予算" });
+    appendNoteReference(plan.body, "noteLink", { noteId: packing.id });
+    appendNoteReference(plan.body, "noteLink", { noteId: budget.id });
+    const exported = await exportNotesAsFiles({ repository, notes: [plan, packing], format: "markdown", language: "ja", untitledName: "無題のメモ", archiveName: "export" });
+    await importMarkdownNotes(repository, unzipToSources(exported.bytes));
+
+    const importedPlan = repository.notes().find((note) => note.content.title === "計画" && note.id !== plan.id)!;
+    const importedPacking = repository.notes().find((note) => note.content.title === "持ち物" && note.id !== packing.id)!;
+    expect(bodyLinkedNoteIds(importedPlan.body)).toEqual([importedPacking.id, budget.id]);
+    expect(bodyLinkedNoteIds(plan.body)).toEqual([packing.id, budget.id]);
+  });
+
+  it("作成日時が戻る。日時として読めない値と、書いていないファイルは、取り込んだ日時にする", async () => {
+    const repository = await newRepository();
+    const importedAt = (await repository.createNote({ title: "比べるためのメモ" })).content.createdAt;
+    const fileWith = (path: string, text: string) => ({ path, bytes: new TextEncoder().encode(text) });
+    await importMarkdownNotes(repository, [
+      fileWith("日時.md", '---\ncreated: "2024-03-01T02:03:04.000Z"\n---\n本文\n'),
+      fileWith("日付だけ.md", "---\ncreated: 2024-03-01\n---\n本文\n"),
+      fileWith("読めない.md", "---\ncreated: 春ごろ\n---\n本文\n"),
+      fileWith("無い.md", "本文\n"),
+    ]);
+    const createdAtOf = (title: string) => repository.notes().find((note) => note.content.title === title)!.content.createdAt;
+    expect(createdAtOf("日時")).toBe("2024-03-01T02:03:04.000Z");
+    expect(createdAtOf("日付だけ")).toBe(new Date(2024, 2, 1).toISOString());
+    expect([createdAtOf("読めない"), createdAtOf("無い")].every((createdAt) => createdAt >= importedAt)).toBe(true);
+  });
+});

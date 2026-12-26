@@ -2,6 +2,7 @@
 // Markdown から相対パスで指している画像とファイルは、一緒に渡されたものがあれば添付にする。
 
 import { unzipSync } from "fflate";
+import { newRandomId } from "../../core/crypto/randomId";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import type { ReportProgress } from "../../core/progress/taskProgress";
 import { MAX_ATTACHMENT_BYTES } from "../editor/attachFiles";
@@ -9,7 +10,7 @@ import { translate } from "../i18n/translate";
 import { decodeImportedText } from "./importedTextEncoding";
 import { UserFacingError } from "../i18n/userFacingError";
 import { formatByteSize } from "../shared/formatByteSize";
-import { splitFrontMatter } from "./frontMatter";
+import { type NoteFrontMatter, splitFrontMatter } from "./frontMatter";
 import { type ImportedAttachment, writeMarkdownToBody } from "./markdownDocument";
 import { resolveRelativePath } from "./markdownFileNames";
 import { mimeTypeOfFileName } from "./mimeTypeOfFileName";
@@ -61,21 +62,22 @@ function isIgnoredPath(path: string): boolean {
   return path.startsWith("__MACOSX/") || (path.split("/").pop() ?? "").startsWith("._");
 }
 
-// reportProgress には、取り込んだメモの数を 1 件ごとに渡す。
 // パスの区切りの間にあっても、フォルダの名前ではないもの（先頭の「/」の前の空、今の場所、1 つ上）。
 const NON_FOLDER_SEGMENTS = ["", ".", ".."];
 
+// reportProgress には、取り込んだメモの数を 1 件ごとに渡す。
 export async function importMarkdownNotes(repository: NoteRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteCount: number }> {
   const markdownSources = sources.filter((source) => MARKDOWN_FILE_PATTERN.test(source.path));
   if (markdownSources.length === 0) {
     throw new UserFacingError(translate("settings.markdownNothingToImport"));
   }
-  const importer = new MarkdownNoteImporter(repository, sources);
+  const plannedNotes = markdownSources.map(planNote);
+  const importer = new MarkdownNoteImporter({ repository, sources, plannedNotes });
   // 画面には、取り込み終えてから 1 回だけ知らせる（1 件ごとに知らせると、件数の 2 乗の時間がかかる）。
   await repository.holdChangeNotifications(async () => {
-    for (const [index, source] of markdownSources.entries()) {
-      reportProgress?.({ done: index, total: markdownSources.length });
-      await importer.importNote(source);
+    for (const [index, plannedNote] of plannedNotes.entries()) {
+      reportProgress?.({ done: index, total: plannedNotes.length });
+      await importer.importNote(plannedNote);
     }
     await repository.flush();
   });
@@ -83,36 +85,73 @@ export async function importMarkdownNotes(repository: NoteRepository, sources: I
   return { noteCount: markdownSources.length };
 }
 
+// 取り込む 1 件。本文より先に全部のメモの ID を決めておくと、互いに指し合うリンクも、作る順番に関わらずつなげる。
+type PlannedNote = { source: ImportSourceFile; frontMatter: NoteFrontMatter; markdown: string; noteId: string };
+
+function planNote(source: ImportSourceFile): PlannedNote {
+  return { source, ...splitFrontMatter(decodeImportedText(source.bytes)), noteId: newRandomId() };
+}
+
+// ファイルに書いてあったメモの ID から、作るメモの ID への対応。写したファイルのように同じ ID が 2 つあれば、先のファイルを指す。
+function importedNoteIdsOf(plannedNotes: PlannedNote[]): Map<string, string> {
+  const importedNoteIds = new Map<string, string>();
+  for (const { frontMatter, noteId } of plannedNotes) {
+    if (frontMatter.noteId !== undefined && !importedNoteIds.has(frontMatter.noteId)) {
+      importedNoteIds.set(frontMatter.noteId, noteId);
+    }
+  }
+  return importedNoteIds;
+}
+
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_AND_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+
+// 先頭の項目に書いてあった作成日時を、保存する形にする。日時として読めなければ undefined。
+// 日付だけなら、このデバイスの時刻でその日の始まりにする（Date は日付だけの文字を UTC の日付として読み、前の日になることがある）。
+function createdAtFromText(writtenDate: string | undefined): string | undefined {
+  if (writtenDate === undefined || !(DATE_ONLY_PATTERN.test(writtenDate) || DATE_AND_TIME_PATTERN.test(writtenDate))) {
+    return undefined;
+  }
+  const date = new Date(DATE_ONLY_PATTERN.test(writtenDate) ? `${writtenDate}T00:00` : writtenDate);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+type MarkdownNoteImporterInput = { repository: NoteRepository; sources: ImportSourceFile[]; plannedNotes: PlannedNote[] };
+
 // 1 件の Markdown をメモにする。同じ取り込みの中で、ノートブックと添付を使い回す。
 class MarkdownNoteImporter {
   readonly #repository: NoteRepository;
   readonly #sourcesByPath: Map<string, ImportSourceFile>;
   readonly #storedAttachments = new Map<string, ImportedAttachment>();
   readonly #notebooks: NotebooksByPath;
+  readonly #plannedNoteIds: ReadonlySet<string>;
+  readonly #importedNoteIds: ReadonlyMap<string, string>;
 
-  constructor(repository: NoteRepository, sources: ImportSourceFile[]) {
+  constructor({ repository, sources, plannedNotes }: MarkdownNoteImporterInput) {
     this.#repository = repository;
     this.#sourcesByPath = new Map(sources.map((source) => [source.path.toLowerCase(), source]));
     this.#notebooks = new NotebooksByPath(repository);
+    this.#plannedNoteIds = new Set(plannedNotes.map(({ noteId }) => noteId));
+    this.#importedNoteIds = importedNoteIdsOf(plannedNotes);
   }
 
-  async importNote(source: ImportSourceFile): Promise<void> {
+  async importNote({ source, frontMatter, markdown, noteId: plannedNoteId }: PlannedNote): Promise<void> {
     const repository = this.#repository;
     const segments = source.path.split("/");
     const fileName = segments.pop() ?? source.path;
-    const { frontMatter, markdown } = splitFrontMatter(decodeImportedText(source.bytes));
     // zip の中のパスが「/」で始まる・「..」を含むときに、名前が空や「..」のノートブックを作らない。
     const notebookId = await this.#notebooks.ensure(segments.filter((segment) => !NON_FOLDER_SEGMENTS.includes(segment)));
     const note = await repository.createNote({
       title: frontMatter.title ?? fileName.replace(MARKDOWN_FILE_PATTERN, ""),
       notebookId,
-    });
+    }, { id: plannedNoteId, createdAt: createdAtFromText(frontMatter.created) });
     if (notebookId !== null) {
       await importProperties(repository, { noteId: note.id, notebookId, valuesByName: frontMatter.properties ?? {} });
     }
     try {
       await writeMarkdownToBody(markdown, note.body, {
-        noteExists: (noteId) => repository.note(noteId) !== undefined,
+        noteExists: (noteId) => this.#plannedNoteIds.has(noteId) || repository.note(noteId) !== undefined,
+        importedNoteIds: this.#importedNoteIds,
         attachFile: (relative) => this.#attachFile(source, relative),
       });
     } catch (error) {

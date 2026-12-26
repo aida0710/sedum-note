@@ -23,6 +23,7 @@ import { useInactivityLock } from "./session/useInactivityLock";
 import { applyResidentAppSetting } from "./platform/residentApp";
 import { canStayResident } from "./platform/runtime";
 import { noteIdOfThisWindow, setWindowTitle, spaceIdOfThisWindow } from "./platform/noteWindows";
+import { requestPersistentStorage } from "./platform/persistentStorage";
 import { CurrentSpaceIdContext } from "./session/currentSpace";
 import { useSpaceRegistry } from "./session/spaceRegistry";
 import { PassphraseConfirmProvider } from "./session/PassphraseConfirmProvider";
@@ -31,6 +32,7 @@ import { MOBILE_LAYOUT_QUERY, useMediaQuery } from "./shared/useMediaQuery";
 import { DesktopWorkspace } from "./workspace/DesktopWorkspace";
 import { useWorkspaceNavigation } from "./workspace/useWorkspaceNavigation";
 import { useDiscardTabsOfRemovedRecords } from "./workspace/useDiscardTabsOfRemovedRecords";
+import { useDiscardUnwrittenNotes } from "./workspace/useDiscardUnwrittenNotes";
 import { useRememberedWorkspaceLayout } from "./workspace/useRememberedWorkspaceLayout";
 import type { UnlockedVault } from "../core/vault/vaultSession";
 import { applyCustomCss } from "./theme/customCss";
@@ -106,6 +108,12 @@ function UnlockedApp({ session, vault }: { session: VaultSession; vault: Unlocke
   const isNoteWindow = windowNoteId !== null;
   const navigation = useWorkspaceNavigation(windowNoteId);
   useDueReminders({ enabled: !isNoteWindow, summaries: snapshot.summaries });
+  // メモを開ける状態になってから頼む（許可を尋ねるブラウザで、何のための許可かが分かるように）。答えは待たない。
+  useEffect(() => {
+    if (!isNoteWindow) {
+      void requestPersistentStorage();
+    }
+  }, [isNoteWindow]);
   // 別のウィンドウの名前は、開いているメモの題にする。
   const windowNoteTitle = windowNoteId === null ? null : vault.repository.note(navigation.activeTab ?? windowNoteId)?.content.title ?? null;
   useEffect(() => {
@@ -116,6 +124,7 @@ function UnlockedApp({ session, vault }: { session: VaultSession; vault: Unlocke
   const isMobile = useMediaQuery(MOBILE_LAYOUT_QUERY);
   useRememberedWorkspaceLayout({ vault, navigation, enabled: !isNoteWindow && !isMobile });
   useDiscardTabsOfRemovedRecords(vault.repository, navigation);
+  useDiscardUnwrittenNotes(vault.repository, navigation);
   useLaunchRequests(vault.repository, navigation.openNote);
   const updateCheck = useUpdateCheck();
   useTrashRetention(vault, session.syncStatus);
