@@ -31,6 +31,7 @@ import { useTrashWithUndo } from "./useTrashWithUndo";
 import { viewKey } from "./useWorkspaceNavigation";
 import { ICON_SIZE } from "../shared/iconSizes";
 import { withReadableDueMarks } from "../shared/readableDueMarks";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 // MouseEvent.button の中ボタン（ホイール）。
 const MIDDLE_BUTTON = 1;
@@ -79,7 +80,7 @@ function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, op
   const rowButton = useRowFocusAfterNaming(renaming);
   const { content } = note;
   const inTrash = content.trashedAt !== null;
-  const title = content.title || translate("sidebar.untitled");
+  const title = noteDisplayTitle(note);
   // この行からドラッグしている間は、元の行を薄くする（持ち上げたことが分かるように）。
   const dragged = useSidebarDragState()?.dragged;
   const isDragged = dragged?.kind === "notes" && dragged.noteIds.includes(note.id) && dragged.fromViewKey === viewKey(view);
@@ -130,7 +131,7 @@ function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, op
   };
   // 選んだメモの 1 つを右クリックしたら、選んだメモをまとめて扱うメニューを出す。
   const opensSelectionMenu = isSelected && selection.noteIds.length > 1;
-  const rowClassName = ["tree-note", activeTab === note.id && "active", isSelected && "selected", snippet && "with-snippet", depth === null && "unindented"].filter(Boolean).join(" ");
+  const rowClassName = ["tree-note", activeTab === note.id && "active", isSelected && "selected", snippet && "with-snippet", content.title === "" && "untitled", depth === null && "unindented"].filter(Boolean).join(" ");
   // Delete: 選んだメモの 1 つなら選んだメモをまとめて、そうでなければこのメモを、ゴミ箱に入れる（ゴミ箱の中では、確かめてから完全に削除する）。
   // 消したあとは、次の行へフォーカスを移す（確認をやめたら、移さない）。
   const removeByKey = async (row: HTMLElement) => {

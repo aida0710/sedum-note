@@ -19,6 +19,7 @@ import { createNoteInView } from "./createNoteInView";
 import { DatabaseNewNoteButton } from "./DatabaseNewNoteButton";
 import { NotebookPropertiesDialog } from "./NotebookPropertiesDialog";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type NotebookDatabaseViewProps = {
   notebook: LiveNotebook;
@@ -42,7 +43,7 @@ export function NotebookDatabaseView({ notebook, notes, repository, onOpenNote }
   const content: DatabaseContentProps = {
     notes: sortNotesForDatabase(notes, view), properties, view, repository,
     notebookView: { kind: "notebook", notebookId: notebook.id },
-    titleOf: (note) => note.content.title || translate("sidebar.untitled"),
+    titleOf: noteDisplayTitle,
     onOpenNote,
   };
   return (

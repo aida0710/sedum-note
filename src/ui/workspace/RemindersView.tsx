@@ -12,6 +12,7 @@ import { formatDueTime } from "../shared/formatTime";
 import { useToast } from "../shared/ToastProvider";
 import { useCurrentTime } from "../shared/useCurrentTime";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { displayTitleOfNoteId } from "../shared/noteDisplayTitle";
 
 // 「期限切れ」への切り替わりを見直す間隔。期限は分の単位なので、1 分より細かく見る。
 const DUE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
@@ -70,7 +71,7 @@ export function RemindersView({ summaries, repository, onOpenNote, onBack }: Rem
 }
 
 function DueItemRow({ item, repository, onOpenNote }: { item: DueItem; repository: NoteRepository; onOpenNote: (noteId: string) => void }) {
-  const noteTitle = item.noteTitle || translate("sidebar.untitled");
+  const noteTitle = displayTitleOfNoteId(repository, item.noteId);
   const { task } = item;
   const showToast = useToast();
   // 期限を外したら、すぐ戻せるようにする（外す前の期限を入れ直す）。

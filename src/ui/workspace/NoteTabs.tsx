@@ -17,6 +17,7 @@ import { GRAPH_TAB, notebookIdOfDatabaseTab, REMINDERS_TAB, SETTINGS_TAB, type W
 import { pinnedTabsRightEdge, useStickyPinnedTabs } from "./stickyPinnedTabs";
 import { PinnedTabIcon } from "./PinnedTabIcon";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { displayTitleOfNoteId } from "../shared/noteDisplayTitle";
 
 // タブが並びの外にはみ出していれば、並びだけを横に送って見せる。scrollIntoView は、並びを縦にも送り（中身が 1px 高い）、
 // 外側の画面まで送ることがあるので使わない。左端に留めたピン留めのタブの下に隠れている所も、外と同じに扱う。
@@ -87,7 +88,7 @@ function OpenTabsBar({ navigation, repository }: NoteTabsProps) {
         ? translate("due.title")
         : databaseNotebookId !== null
           ? repository.notebooks().find((notebook) => notebook.id === databaseNotebookId)?.content.name ?? ""
-          : repository.note(tabId)?.content.title || translate("sidebar.untitled");
+          : displayTitleOfNoteId(repository, tabId);
   };
   // タブの上で押したキー。切り替えたタブへフォーカスも移す（選んでいるタブだけが Tab で止まる所なので）。
   const moveOrOpenMenuByKey = (event: React.KeyboardEvent<HTMLDivElement>, tabId: string) => {

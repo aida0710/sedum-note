@@ -6,6 +6,7 @@ import { createContext } from "react";
 import type * as Y from "yjs";
 import { blockLineText, findBlock } from "../../core/notes/bodyBlocks";
 import type { NoteRepository } from "../../core/notes/noteRepository";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 // リンクが指すブロック。none はメモ全体へのリンク、missing は指したブロックが消えている。
 export type LinkedBlock = { state: "none" | "missing" } | { state: "found"; text: string };
@@ -45,12 +46,13 @@ export function createNoteLinkTargets({ repository, navigation }: NoteLinkTarget
         return { state: "missing" };
       }
       const state = target.content.trashedAt === null ? "live" : "trashed";
+      const title = titleOrFirstLine(target);
       if (blockId === null) {
-        return { state, title: target.content.title, block: { state: "none" } };
+        return { state, title, block: { state: "none" } };
       }
       const linkedBlock = findBlock(target.body, blockId);
       const block: LinkedBlock = linkedBlock ? { state: "found", text: blockLineText(linkedBlock) } : { state: "missing" };
-      return { state, title: target.content.title, block };
+      return { state, title, block };
     },
   };
 }

@@ -23,6 +23,9 @@ export const CODE_BLOCK_NODE = "codeBlock";
 export const FOOTNOTE_NODE = "footnoteReference";
 export const CODE_MARK = "code";
 
+// 段落の中の改行のノード（Tiptap の名前）。
+const HARD_BREAK_NODE = "hardBreak";
+
 type BodyNode = Y.XmlFragment | Y.XmlElement | Y.XmlText | Y.XmlHook;
 
 // Y.XmlText の toDelta の 1 つ分。attributes は書式（太字など）で、Tiptap の書式の名前をキーに持つ。
@@ -44,6 +47,16 @@ export function bodyPlainText(body: Y.XmlFragment): string {
   const parts: string[] = [];
   collectText(body, parts);
   return parts.join("").replace(/\n{2,}/g, "\n").trim();
+}
+
+// 本文の行を、上から順に 1 つずつ返す（空の行も返す）。頭だけを使うときに、長い本文を最後まで読まずに済む。
+// 段落の中の改行（Shift+Enter）でも行を分ける。
+export function* bodyLines(body: Y.XmlFragment): Generator<string> {
+  for (const block of body.toArray()) {
+    const parts: string[] = [];
+    collectText(block as BodyNode, parts, (node) => (node.nodeName === HARD_BREAK_NODE ? "\n" : null));
+    yield* parts.join("").split("\n");
+  }
 }
 
 // 本文の中の 1 つのノードの平文。

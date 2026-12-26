@@ -8,6 +8,7 @@ import { translate } from "../i18n/translate";
 import { isImeKeyEvent } from "../shared/imeKeyEvent";
 import { ICON_SIZE } from "../shared/iconSizes";
 import { foldForSearch } from "../../core/notes/searchTextFolding";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type NoteMentionInputProps = {
   value: string;
@@ -33,7 +34,7 @@ export function NoteMentionInput({ value, onChange, notes, onMention, onSubmit, 
   const candidates = mentionQuery === null
     ? []
     : notes
-      .filter((note) => foldForSearch(note.content.title).includes(foldForSearch(mentionQuery)))
+      .filter((note) => foldForSearch(noteDisplayTitle(note)).includes(foldForSearch(mentionQuery)))
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
       .slice(0, MAX_MENTION_CANDIDATES);
   const selected = Math.min(selectedIndex, Math.max(candidates.length - 1, 0));
@@ -61,7 +62,7 @@ export function NoteMentionInput({ value, onChange, notes, onMention, onSubmit, 
               // 押しても入力欄からカーソルが外れないようにする。
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => choose(note, event.currentTarget.closest(".mention-input")!.querySelector("textarea")!)}>
-              <FileText size={ICON_SIZE.row} /><span className="nav-label">{note.content.title || translate("sidebar.untitled")}</span>
+              <FileText size={ICON_SIZE.row} /><span className="nav-label">{noteDisplayTitle(note)}</span>
             </button>
           ))}
         </div>

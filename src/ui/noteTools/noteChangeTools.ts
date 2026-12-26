@@ -10,6 +10,7 @@ import { applyBodyChange, createBodyChangeProposal, isBodyChangeCurrent } from "
 import { ALWAYS_CURRENT, type NoteTool, NoteToolError } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
 import { ID_SCHEMA, NOTE_ID_PROPERTY, NULLABLE_ID_SCHEMA, objectSchema, optionalBoolean, optionalString, requiredString } from "./toolArguments";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 const yesNo = (value: boolean): string => (value ? "yes" : "no");
 
@@ -84,7 +85,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
           shown.push({ field: "bookmarked", before: yesNo(note.content.bookmarked), after: yesNo(bookmarked) });
         }
         return {
-          preview: { kind: "updateNote", noteId: note.id, title: note.content.title, changes: shown },
+          preview: { kind: "updateNote", noteId: note.id, title: titleOrFirstLine(note), changes: shown },
           isCurrent: ALWAYS_CURRENT,
           run: async () => {
             await repository.updateNote(note.id, changes);
@@ -105,7 +106,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
         const note = noteOf(toolArguments);
         const markdown = requiredString(toolArguments, "markdown");
         return {
-          preview: { kind: "appendToNote", noteId: note.id, title: note.content.title, characterCount: markdown.length },
+          preview: { kind: "appendToNote", noteId: note.id, title: titleOrFirstLine(note), characterCount: markdown.length },
           isCurrent: ALWAYS_CURRENT,
           run: async () => {
             await repository.captureVersionBeforeChange(note.id);
@@ -134,7 +135,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
           }
         };
         return {
-          preview: { kind: "replaceNoteBody", noteId: note.id, title: note.content.title },
+          preview: { kind: "replaceNoteBody", noteId: note.id, title: titleOrFirstLine(note) },
           bodyChange,
           isCurrent,
           run: async () => {
@@ -162,7 +163,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
       prepare: async (toolArguments) => {
         const note = noteOf(toolArguments);
         return {
-          preview: { kind: "moveNoteToTrash", noteId: note.id, title: note.content.title },
+          preview: { kind: "moveNoteToTrash", noteId: note.id, title: titleOrFirstLine(note) },
           isCurrent: ALWAYS_CURRENT,
           run: async () => {
             await repository.moveNoteToTrash(note.id);
@@ -182,7 +183,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
       prepare: async (toolArguments) => {
         const note = noteOf(toolArguments);
         return {
-          preview: { kind: "restoreNoteFromTrash", noteId: note.id, title: note.content.title },
+          preview: { kind: "restoreNoteFromTrash", noteId: note.id, title: titleOrFirstLine(note) },
           isCurrent: ALWAYS_CURRENT,
           run: async () => {
             await repository.restoreNoteFromTrash(note.id);
@@ -273,7 +274,7 @@ export function permanentDeleteTool(context: NoteToolContext): NoteTool {
         throw new NoteToolError("move the note to the trash first");
       }
       return {
-        preview: { kind: "deleteNotePermanently", noteId: note.id, title: note.content.title },
+        preview: { kind: "deleteNotePermanently", noteId: note.id, title: titleOrFirstLine(note) },
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
           await repository.removeNotePermanently(note.id);

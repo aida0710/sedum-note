@@ -23,6 +23,8 @@ export type PaletteItem = {
 export type PaletteCandidate = PaletteItem & {
   // 名前のほかに、言葉が当たってよい文字（メモの本文、設定のページの名前）。
   extraText: string;
+  // メモの題（題の無いメモは空の文字）。label は本文の 1 行目のことがあるので、同じ題のメモがあるかは、これで確かめる。
+  noteTitle?: string;
   // 新しいものを先に出すための時刻（メモ）。無ければ並べた順。
   updatedAt?: string;
   // 何も打っていないときにも、最近のメモの下に並べる、よく使う操作か。

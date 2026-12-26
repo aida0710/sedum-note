@@ -5,6 +5,7 @@ import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
 import { useToast } from "../shared/ToastProvider";
 import type { MovedNotes, NoteMoveDestination } from "./noteDrag";
+import { displayTitleOfNoteId } from "../shared/noteDisplayTitle";
 
 function destinationNameOf(repository: NoteRepository, destination: NoteMoveDestination): string {
   switch (destination.kind) {
@@ -34,7 +35,7 @@ export function useMovedNotesToast(repository: NoteRepository): (moved: MovedNot
   return (moved) => {
     const destination = destinationNameOf(repository, moved.destination);
     const [firstNoteId] = moved.noteIds;
-    const title = (firstNoteId !== undefined && repository.note(firstNoteId)?.content.title) || translate("sidebar.untitled");
+    const title = displayTitleOfNoteId(repository, firstNoteId ?? "");
     const isMove = isMoveBetweenLists(moved);
     const message = moved.noteIds.length === 1
       ? translate(isMove ? "toast.movedNote" : "toast.addedNote", { title, destination })

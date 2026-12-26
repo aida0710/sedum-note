@@ -30,7 +30,7 @@ export function CommandPalette({ candidates, onCreateNote, onClose }: CommandPal
   const [query, setQuery] = useState("");
   const newNoteTitle = query.trim();
   // 言葉を打ったら、最後に「その題で新しいメモを作る」を出す。操作を探しているときと、同じ題のメモがもうあるときは出さない。
-  const sameTitleExists = candidates.some((candidate) => candidate.kind === "note" && candidate.label === newNoteTitle);
+  const sameTitleExists = candidates.some((candidate) => candidate.noteTitle === newNoteTitle);
   const createItem: PaletteItem | null = newNoteTitle === "" || query.startsWith(COMMAND_PREFIX) || sameTitleExists ? null : {
     id: "create-note", kind: "create", label: translate("palette.createNote", { title: newNoteTitle }), hint: "", run: () => onCreateNote(newNoteTitle),
   };

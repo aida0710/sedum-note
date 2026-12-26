@@ -768,3 +768,41 @@ test("コマンドパレットと検索から開いたメモは、閉じた入�
   await expect(page.locator(".ProseMirror")).toContainText("清水寺");
   await expect(noteRow(page, "寺の一覧")).toHaveCount(0);
 });
+
+test("題の無いメモは、左の列・タブ・コマンドパレットに本文の 1 行目で出る。複製の題には使わない", async ({ page }) => {
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("牛乳と卵を買う");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("帰りに郵便局");
+  const row = page.locator(".sidebar button.tree-note");
+  await expect(row).toHaveText("牛乳と卵を買う");
+  await expect(page.getByRole("tab", { name: "牛乳と卵を買う" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").fill("牛乳と卵を買う");
+  await expect(palette.getByRole("option", { name: "牛乳と卵を買う", exact: true })).toBeVisible();
+  // 同じ題のメモは無いので、その題で新しく作れる。
+  await expect(palette.getByRole("option", { name: "「牛乳と卵を買う」というタイトルでメモを作成" })).toBeVisible();
+  await palette.getByRole("combobox").fill(">複製");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".tab.on")).toContainText("無題のメモ");
+
+  await page.getByPlaceholder("タイトル").first().fill("買い物");
+  await expect(row.filter({ hasText: "買い物" })).toBeVisible();
+});
+
+test("スマホの一覧では、題の無いメモは本文の 1 行目を題の所に出し、要約には続きを出す", async ({ page }) => {
+  await page.setViewportSize(PHONE_VIEWPORT);
+  await startLocalVault(page);
+  await createNoteButton(page).click();
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.type("牛乳と卵を買う");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("帰りに郵便局");
+  await page.locator(".phone-back").click();
+  await expect(page.locator(".note-item-title")).toHaveText("牛乳と卵を買う");
+  await expect(page.locator(".note-item p")).toHaveText("帰りに郵便局");
+});

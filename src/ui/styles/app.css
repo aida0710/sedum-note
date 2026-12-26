@@ -457,6 +457,8 @@ svg.lucide { stroke-width: 1.75; }
 .search-scope svg { vertical-align: -1px; margin-right: 4px; }
 .dot { width: 9px; height: 9px; border-radius: var(--radius-mark); flex: none; }
 .tree-note { padding: 5px 8px; color: var(--text); border-radius: var(--radius-row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; width: 100%; }
+/* 題の無いメモは、本文の 1 行目（無ければ「無題のメモ」）を、題と見分けられる薄い文字で出す。 */
+:is(.tree-note, .note-item-title).untitled { color: var(--muted); }
 @media (hover: hover) { .tree-note:hover { background: var(--selected); color: var(--text); } }
 .tree-note.active { background: var(--accent-soft); color: var(--text); font-weight: 600; }
 /* 検索の結果の行: 題の下に、本文の中で当たった所を 1 行で出す。 */

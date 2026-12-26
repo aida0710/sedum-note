@@ -4,15 +4,12 @@ import { FileSymlink } from "lucide-react";
 import type { LiveNote } from "../../core/notes/noteRecords";
 import { translate } from "../i18n/translate";
 import { ICON_SIZE } from "../shared/iconSizes";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type NoteBacklinksProps = {
   backlinks: LiveNote[];
   onOpenNote: (noteId: string) => void;
 };
-
-function titleOf(note: LiveNote): string {
-  return note.content.title || translate("sidebar.untitled");
-}
 
 export function NoteBacklinks({ backlinks, onOpenNote }: NoteBacklinksProps) {
   if (backlinks.length === 0) {
@@ -24,7 +21,7 @@ export function NoteBacklinks({ backlinks, onOpenNote }: NoteBacklinksProps) {
       {backlinks.map((backlink) => (
         <button key={backlink.id} type="button" className="menu-item" onClick={() => onOpenNote(backlink.id)}>
           <FileSymlink size={ICON_SIZE.row} />
-          <span className="nav-label">{titleOf(backlink)}</span>
+          <span className="nav-label">{noteDisplayTitle(backlink)}</span>
         </button>
       ))}
     </section>

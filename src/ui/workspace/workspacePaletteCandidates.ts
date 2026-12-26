@@ -8,6 +8,7 @@ import type { SettingsSearchEntry } from "../settings/settingsSearchEntries";
 import type { AppShortcutId } from "../shortcuts/shortcutCatalog";
 import type { PaletteCandidate } from "./paletteItems";
 import type { WorkspaceNavigation } from "./useWorkspaceNavigation";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 // id は、どこでも効くショートカットの ID か、キーの無い操作の名前（openNoteCommands.ts）。shortcut は、キーの表記で、キーが無ければ空。
 export type PaletteCommand = { id: string; label: string; shortcut: string; run: () => void };
@@ -26,7 +27,7 @@ type PaletteCandidatesInput = {
 export function workspacePaletteCandidates({ summaries, notebooks, settingsEntries, commands, navigation }: PaletteCandidatesInput): PaletteCandidate[] {
   const liveSummaries = summaries.filter((summary) => summary.note.content.trashedAt === null);
   const notes: PaletteCandidate[] = liveSummaries.map(({ note, plainText }) => ({
-    id: `note:${note.id}`, kind: "note", label: note.content.title || translate("sidebar.untitled"), hint: "",
+    id: `note:${note.id}`, kind: "note", label: noteDisplayTitle(note), noteTitle: note.content.title, hint: "",
     extraText: plainText, updatedAt: note.updatedAt, run: () => navigation.openNote(note.id),
   }));
   const notebookCandidates: PaletteCandidate[] = notebooks.map((notebook) => ({

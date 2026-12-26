@@ -7,6 +7,7 @@ import type { LiveNote } from "../../core/notes/noteRecords";
 import { translate } from "../i18n/translate";
 import { SearchablePicker } from "../shared/SearchablePicker";
 import { NotePicker } from "./NotePicker";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type BlockPickerProps = {
   // 選べるメモ（ゴミ箱の外）。いま開いているメモも含む。
@@ -25,7 +26,7 @@ export function BlockPicker({ notes, onPick, onCancel }: BlockPickerProps) {
   }
   const blocks = linkableBlocks(pickedNote.body);
   return (
-    <SearchablePicker title={translate("editor.blockPickerBlockTitle", { title: pickedNote.content.title || translate("sidebar.untitled") })}
+    <SearchablePicker title={translate("editor.blockPickerBlockTitle", { title: noteDisplayTitle(pickedNote) })}
       choices={blocks.map((block, index) => ({ id: String(index), label: block.text }))} searchPlaceholder={translate("editor.blockPickerSearch")} emptyMessage={translate("editor.blockPickerNoBlocks")}
       onPick={(choiceId) => {
         const block = blocks[Number(choiceId)];

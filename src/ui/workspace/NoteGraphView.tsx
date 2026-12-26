@@ -5,6 +5,7 @@ import { buildNoteGraph, type GraphPoint } from "../../core/notes/noteGraph";
 import type { NoteSummary } from "../../core/notes/noteQueries";
 import { translate } from "../i18n/translate";
 import { useNoteGraphLayout } from "./useNoteGraphLayout";
+import { noteDisplayTitle } from "../shared/noteDisplayTitle";
 
 type NoteGraphViewProps = { summaries: NoteSummary[]; onOpenNote: (noteId: string) => void };
 
@@ -69,12 +70,13 @@ function useElementSize<T extends Element>(): [RefObject<T | null>, Size] {
 }
 
 export function NoteGraphView({ summaries, onOpenNote }: NoteGraphViewProps) {
-  // 置き方の計算は重いので、つながり（メモの ID、題、リンク）が変わったときだけやり直す。
-  const graphKey = JSON.stringify(summaries.map((summary) => [summary.note.id, summary.note.content.title, summary.note.content.trashedAt, summary.note.content.isTemplate, summary.linkedNoteIds]));
+  // 置き方の計算は重いので、つながり（メモの ID、リンク）が変わったときだけやり直す。
+  const graphKey = JSON.stringify(summaries.map((summary) => [summary.note.id, summary.note.content.trashedAt, summary.note.content.isTemplate, summary.linkedNoteIds]));
   // summaries は本文を打つたびに作り直されるので、依存には、つながりを文字にしたもの（graphKey）を使う。
   const graph = useMemo(() => buildNoteGraph(summaries), [graphKey]);
   // 置き方は別のスレッドで計算する。計算している間（メモが多いと数秒）は、点の代わりに「配置しています」を出す。
   const points = useNoteGraphLayout(graph);
+  const titleOfNoteId = new Map(summaries.map(({ note }) => [note.id, noteDisplayTitle(note)]));
   const showAllTitles = graph.nodes.length <= MAX_NODES_WITH_ALL_TITLES;
   const [svgRef, size] = useElementSize<SVGSVGElement>();
   const placed = useMemo(() => (points === null ? null : fitIntoSize(points, size)), [points, size]);
@@ -91,7 +93,7 @@ export function NoteGraphView({ summaries, onOpenNote }: NoteGraphViewProps) {
         {placed && graph.nodes.map((node) => {
           const point = placed.get(node.noteId)!;
           const radius = Math.min(NODE_RADIUS.maximum, NODE_RADIUS.minimum + node.linkCount * NODE_RADIUS.perLink);
-          const title = node.title || translate("sidebar.untitled");
+          const title = titleOfNoteId.get(node.noteId) ?? "";
           return (
             <g key={node.noteId} className="note-graph-node" role="button" tabIndex={0} aria-label={title}
               onClick={() => onOpenNote(node.noteId)} onKeyDown={(event) => event.key === "Enter" && onOpenNote(node.noteId)}>
