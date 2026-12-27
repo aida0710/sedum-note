@@ -1,66 +1,28 @@
-// 読むだけのツール（メモを探す・読む、ノートブックとタグの一覧）。
+// 読むだけのツール（メモを読む、ノートブックとタグの一覧。探すのは noteSearchTool.ts）。
 
-import { buildNotebookTree, countTags, notebookNamesLookup, selectNotes, summarizeNote, type NoteView } from "../../core/notes/noteQueries";
+import { buildNotebookTree, countTags, summarizeNote } from "../../core/notes/noteQueries";
 import { bodyPlainText } from "../../core/notes/bodyText";
 import type { LiveNote } from "../../core/notes/noteRecords";
 import { bodyRevisionOf } from "./bodyRevision";
 import { ATTACHMENT_HREF_PREFIX } from "../markdown/markdownDocument";
+import { noteSearchTool } from "./noteSearchTool";
 import { ALWAYS_CURRENT, type NoteTool } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
-import { boundedInteger, ID_SCHEMA, NOTE_ID_PROPERTY, objectSchema, optionalBoolean, optionalString } from "./toolArguments";
+import { boundedInteger, NOTE_ID_PROPERTY, objectSchema } from "./toolArguments";
 import { titleOrFirstLine } from "../../core/notes/noteTitles";
-
-// 検索の結果に付ける本文の抜き書きの長さ（文字数）。
-const SNIPPET_LENGTH = 200;
-const SEARCH_LIMIT = { minimum: 1, maximum: 200, fallback: 30 };
 
 const BODY_FORMATS = ["markdown", "text"] as const;
 type BodyFormat = (typeof BODY_FORMATS)[number];
 
 export function noteReadTools(context: NoteToolContext): NoteTool[] {
-  const { repository, noteOf, describeNote, markdownOf, notebookName } = context;
+  const { repository, noteOf, describeNote, markdownOf } = context;
   const bodyOf = (note: LiveNote, format: BodyFormat, range: BodyRange) => {
     const { part, ...rest } = bodyPartOf(format === "text" ? bodyPlainText(note.body) : markdownOf(note), range);
     const isWhole = rest.totalCharacters === undefined;
     return { [format]: part, ...rest, ...(format === "markdown" && isWhole ? { bodyRevision: bodyRevisionOf(note.body) } : {}) };
   };
   return [
-    {
-      name: "search_notes",
-      title: "Search notes",
-      description: "Lists notes, newest first. Filters by words in the title or body, by notebook, by tag, or lists the trash. Returns ids, titles and a short excerpt; use get_note for the full text.",
-      category: "read",
-      destructiveHint: false,
-      inputSchema: objectSchema({
-        query: { type: "string", description: "Words that must all appear in the title or body. Omit to list everything." },
-        notebookId: { ...ID_SCHEMA, description: "Only notes in this notebook" },
-        tag: { type: "string", description: "Only notes with this #tag (without the #)" },
-        inTrash: { type: "boolean", description: "List the notes in the trash instead" },
-        limit: { type: "integer", description: `How many notes to return, ${SEARCH_LIMIT.minimum} to ${SEARCH_LIMIT.maximum} (default ${SEARCH_LIMIT.fallback})` },
-      }),
-      prepare: async (toolArguments) => {
-        const query = optionalString(toolArguments, "query") ?? "";
-        const notebookId = optionalString(toolArguments, "notebookId");
-        const tag = optionalString(toolArguments, "tag");
-        const inTrash = optionalBoolean(toolArguments, "inTrash") ?? false;
-        const limit = boundedInteger(toolArguments, "limit", SEARCH_LIMIT);
-        const view: NoteView = inTrash ? { kind: "trash" }
-          : notebookId !== undefined ? { kind: "notebook", notebookId }
-          : tag !== undefined ? { kind: "tag", tag }
-          : { kind: "all" };
-        return {
-          preview: { kind: "searchNotes", query: query === "" ? null : query, notebookName: notebookId === undefined ? null : notebookName(notebookId), tag: tag ?? null, inTrash },
-          isCurrent: ALWAYS_CURRENT,
-          run: async () => {
-            const found = selectNotes(repository.notes().map(summarizeNote), { view, searchText: query, notebookNamesOf: notebookNamesLookup(repository.notebooks()) });
-            return {
-              totalCount: found.length,
-              notes: found.slice(0, limit).map((summary) => ({ ...describeNote(summary.note), tags: summary.tags, excerpt: summary.plainText.slice(0, SNIPPET_LENGTH) })),
-            };
-          },
-        };
-      },
-    },
+    noteSearchTool(context),
     {
       name: "get_note",
       title: "Read a note",
@@ -87,7 +49,7 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
     {
       name: "list_notebooks",
       title: "List notebooks",
-      description: "Returns the notebooks as a tree, with how many notes each one holds.",
+      description: "Returns the notebooks as a tree. noteCount is how many notes are directly in a notebook, totalNoteCount also counts the notebooks inside it. Templates and notes in the trash are not counted, as in search_notes.",
       category: "read",
       destructiveHint: false,
       inputSchema: objectSchema({}),
@@ -95,14 +57,14 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
         preview: { kind: "listNotebooks" },
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
-          const notes = repository.notes().filter((note) => note.content.trashedAt === null);
-          type DescribedNotebook = { notebookId: string; name: string; noteCount: number; children: DescribedNotebook[] };
-          const describe = (nodes: ReturnType<typeof buildNotebookTree>): DescribedNotebook[] => nodes.map((node) => ({
-            notebookId: node.notebook.id,
-            name: node.notebook.content.name,
-            noteCount: notes.filter((note) => note.content.notebookId === node.notebook.id).length,
-            children: describe(node.children),
-          }));
+          const notes = repository.notes().filter((note) => note.content.trashedAt === null && !note.content.isTemplate);
+          type DescribedNotebook = { notebookId: string; name: string; noteCount: number; totalNoteCount: number; children: DescribedNotebook[] };
+          const describe = (nodes: ReturnType<typeof buildNotebookTree>): DescribedNotebook[] => nodes.map((node) => {
+            const children = describe(node.children);
+            const noteCount = notes.filter((note) => note.content.notebookId === node.notebook.id).length;
+            const totalNoteCount = children.reduce((total, child) => total + child.totalNoteCount, noteCount);
+            return { notebookId: node.notebook.id, name: node.notebook.content.name, noteCount, totalNoteCount, children };
+          });
           return { notebooks: describe(buildNotebookTree(repository.notebooks())) };
         },
       }),

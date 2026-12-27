@@ -39,7 +39,7 @@ describe("MCP のメモのツール", () => {
     const read = await run("get_note", { noteId: created.noteId });
     expect(read.markdown).toContain("## 持ち物");
     expect(read.markdown).toContain("- [ ] 日焼け止め #todo");
-    expect((await run("list_notebooks")).notebooks).toEqual([{ notebookId, name: "旅行", noteCount: 1, children: [] }]);
+    expect((await run("list_notebooks")).notebooks).toEqual([{ notebookId, name: "旅行", noteCount: 1, totalNoteCount: 1, children: [] }]);
     expect((await run("list_tags")).tags).toEqual([{ tag: "todo", count: 1 }]);
   });
 
@@ -270,5 +270,81 @@ describe("MCP のツールの引数", () => {
   it("親のノートブックに null を渡すと、一番上の階層に作る", async () => {
     const { run } = await toolsOver();
     expect((await run("create_notebook", { name: "旅行", parentNotebookId: null })).parentNotebookId).toBeNull();
+  });
+});
+
+describe("MCP の検索", () => {
+  // 親子のノートブックに 1 つずつ、どこにも入れないものを 1 つ、テンプレートを 1 つ置く。
+  async function searchableNotes() {
+    const over = await toolsOver();
+    const { repository, run } = over;
+    const parent = (await run("create_notebook", { name: "仕事" })).notebookId as string;
+    const child = (await run("create_notebook", { name: "会議", parentNotebookId: parent })).notebookId as string;
+    await run("create_note", { title: "企画", markdown: "#Todo 見積もり", notebookId: parent });
+    await run("create_note", { title: "議事録", markdown: `${"前置き。".repeat(100)}決定事項は見積もりの送付 #todo`, notebookId: child });
+    await run("create_note", { title: "買い物", markdown: "牛乳 #home" });
+    await repository.createNote({ title: "議事録のひな形", isTemplate: true, notebookId: child });
+    const titles = async (toolArguments: Record<string, unknown>) => (await run("search_notes", { sortOrder: "title", ...toolArguments })).notes.map((note: { title: string }) => note.title).sort();
+    return { ...over, parent, child, titles };
+  }
+
+  it("条件をいくつ渡しても、全部に当てはまるメモだけを返す", async () => {
+    const { run, parent, child, titles } = await searchableNotes();
+    expect(await titles({ tag: "todo", notebookId: child })).toEqual(["議事録"]);
+    expect(await titles({ tag: "home", notebookId: child })).toEqual([]);
+    const { noteId } = await run("create_note", { title: "捨てた見積もり", markdown: "#todo", notebookId: parent });
+    await run("move_note_to_trash", { noteId });
+    expect(await titles({ inTrash: true, tag: "todo", notebookId: parent })).toEqual(["捨てた見積もり"]);
+    expect(await titles({ inTrash: true, tag: "home" })).toEqual([]);
+  });
+
+  it("ノートブックでの絞り込みは、中のノートブックのメモも含む。含めないことも、どこにも入れていないメモだけにすることもできる", async () => {
+    const { parent, titles } = await searchableNotes();
+    expect(await titles({ notebookId: parent })).toEqual(["企画", "議事録"].sort());
+    expect(await titles({ notebookId: parent, includeInnerNotebooks: false })).toEqual(["企画"]);
+    expect(await titles({ notebookId: null })).toEqual(["買い物"]);
+  });
+
+  it("タグは、# の有無と大文字・小文字を区別しない", async () => {
+    const { titles } = await searchableNotes();
+    for (const tag of ["todo", "#todo", "TODO"]) {
+      expect(await titles({ tag })).toEqual(["企画", "議事録"].sort());
+    }
+  });
+
+  it("テンプレートは、頼まれたときだけ返す。ノートブックの一覧の件数は、検索の件数と合う", async () => {
+    const { run, parent, child, titles } = await searchableNotes();
+    expect(await titles({ isTemplate: true })).toEqual(["議事録のひな形"]);
+    expect((await run("list_notebooks")).notebooks).toEqual([{
+      notebookId: parent, name: "仕事", noteCount: 1, totalNoteCount: 2,
+      children: [{ notebookId: child, name: "会議", noteCount: 1, totalNoteCount: 1, children: [] }],
+    }]);
+    expect((await run("search_notes", { notebookId: parent })).totalCount).toBe(2);
+  });
+
+  it("抜き書きは、検索の言葉が当たった所の前後にする", async () => {
+    const { run } = await searchableNotes();
+    const [found] = (await run("search_notes", { query: "決定事項" })).notes;
+    expect(found.excerpt).toContain("決定事項は見積もりの送付");
+  });
+
+  it("新しく更新した順に返し、ピン留めを先にしない。limit より多ければ、nextOffset から続きを読める", async () => {
+    let now = Date.parse("2026-12-01T00:00:00Z");
+    const { repository } = await newTestRepository(() => new Date(now));
+    const tools = createMcpNoteTools(repository, { allowPermanentDelete: false });
+    const search = async (toolArguments: Record<string, unknown>): Promise<any> => tools.find(({ name }) => name === "search_notes")!.run(toolArguments);
+    for (const [title, pinned] of [["1 日", true], ["2 日", false], ["3 日", false]] as const) {
+      await repository.createNote({ title, pinned });
+      now += 24 * 60 * 60 * 1_000;
+    }
+    const titlesOf = (result: { notes: Array<{ title: string }> }) => result.notes.map((note) => note.title);
+    const first = await search({ limit: 2 });
+    expect([titlesOf(first), first.totalCount, first.nextOffset]).toEqual([["3 日", "2 日"], 3, 2]);
+    const rest = await search({ limit: 2, offset: first.nextOffset });
+    expect([titlesOf(rest), rest.nextOffset]).toEqual([["1 日"], undefined]);
+    expect(titlesOf(await search({ pinned: true }))).toEqual(["1 日"]);
+    expect(titlesOf(await search({ createdFrom: "2026-12-02T00:00:00Z", createdUntil: "2026-12-03T00:00:00Z" }))).toEqual(["2 日"]);
+    expect(titlesOf(await search({ sortOrder: "createdAtOldestFirst" }))).toEqual(["1 日", "2 日", "3 日"]);
+    await expect(search({ updatedFrom: "来週" })).rejects.toThrow("updatedFrom must be a date");
   });
 });

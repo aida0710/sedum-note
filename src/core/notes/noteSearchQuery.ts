@@ -47,6 +47,12 @@ export function parseNoteSearchQuery(text: string): NoteSearchQuery {
   return query;
 }
 
+// タグの名前だけを別に受け取るとき（# は付いていてもいなくてもよい）の、比べる形。
+export function foldedTagName(tag: string): string {
+  const folded = foldForSearch(tag.trim());
+  return withoutPrefix(folded, TAG_PREFIXES) ?? folded;
+}
+
 // 検索で当たらなかったときに、検索した言葉から作るメモの題。絞り込み（#タグ・notebook:）は題に入れず、言葉だけを打ったままの形で並べる。
 // 言葉が無ければ（絞り込みだけの検索）、空の文字。
 export function noteTitleFromSearchText(text: string): string {
