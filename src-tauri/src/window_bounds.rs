@@ -49,6 +49,11 @@ pub fn work_area_of(monitor: &Monitor) -> WorkArea {
   }
 }
 
+// ウィンドウのある画面の作業領域。画面が分からない環境（一部の Wayland）では None。
+pub fn current_work_area_of(window: &Window) -> tauri::Result<Option<WorkArea>> {
+  Ok(window.current_monitor()?.or(window.primary_monitor()?).map(|monitor| work_area_of(&monitor)))
+}
+
 pub fn bounds_of(window: &Window) -> tauri::Result<WindowBounds> {
   let (position, scale_factor, (width, height)) = (window.outer_position()?, window.scale_factor()?, content_size_of(window)?);
   Ok(WindowBounds { x: to_units(position.x, scale_factor), y: to_units(position.y, scale_factor), width, height })
@@ -86,6 +91,16 @@ pub fn set_bounds(window: &Window, bounds: WindowBounds) -> tauri::Result<()> {
   };
   window.set_position(position)?;
   window.set_size(size)
+}
+
+// 作ったばかりのウィンドウを、OS が決めた所から、作業領域に収まる所へ寄せる。寄せたあとの位置と大きさを返す。
+pub fn fit_into_current_screen(window: &Window) -> tauri::Result<WindowBounds> {
+  let (bounds, frame) = (bounds_of(window)?, frame_size_of(window)?);
+  let fitted_bounds = current_work_area_of(window)?.map_or(bounds, |work_area| fit_into(work_area, frame, bounds));
+  if fitted_bounds != bounds {
+    set_bounds(window, fitted_bounds)?;
+  }
+  Ok(fitted_bounds)
 }
 
 // 枠まで含めて、作業領域いっぱいに広がっているか。

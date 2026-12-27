@@ -54,6 +54,13 @@ pub fn show_main_window(app: &AppHandle) {
   let _ = window.set_focus();
 }
 
+// 最初のウィンドウが、閉じているか、隠れているか（常駐）。最小化は、Dock やタスクバーから戻せるので含めない。
+#[cfg(target_os = "macos")]
+pub fn is_closed_or_hidden(app: &AppHandle) -> bool {
+  app.get_webview_window(MAIN_WINDOW_LABEL)
+    .is_none_or(|window| !window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false))
+}
+
 fn open_main_window(app: &AppHandle) -> tauri::Result<()> {
   let config = app.config().app.windows.iter().find(|window| window.label == MAIN_WINDOW_LABEL).ok_or(tauri::Error::WindowNotFound)?;
   let window = WebviewWindowBuilder::from_config(app, config)?.build()?;

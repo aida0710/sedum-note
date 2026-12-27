@@ -7,9 +7,13 @@ import type { SettingsPage } from "./settingsPages";
 export type SettingsSearchEntry = {
   label: MessageKey;
   page: SettingsPage;
-  // その版にだけある項目。desktopApp は PC 版（デスクトップのアプリ）、androidApp は Android のアプリ。
-  onlyIn?: "desktopApp" | "androidApp";
+  // その版にだけある項目。
+  onlyIn?: AppKind;
 };
+
+// desktopApp は PC 版（デスクトップのアプリ）、residentApp は PC 版のうちウィンドウを閉じても動かしたままにできるもの
+// （platform/runtime.ts の canStayResident）、androidApp は Android のアプリ。
+type AppKind = "desktopApp" | "residentApp" | "androidApp";
 
 export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   { label: "settings.display", page: "general" },
@@ -29,7 +33,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   { label: "settings.templateDateFormat", page: "general" },
   { label: "settings.reminders", page: "general" },
   { label: "reminders.notify", page: "general" },
-  { label: "reminders.stayResident", page: "general", onlyIn: "desktopApp" },
+  { label: "reminders.stayResident", page: "general", onlyIn: "residentApp" },
   { label: "settings.spaces", page: "general" },
   { label: "settings.plugins", page: "plugins" },
   { label: "settings.trash", page: "general" },
@@ -68,9 +72,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   { label: "update.checkOnStart", page: "update" },
 ];
 
-type AppKinds = { isDesktopApp: boolean; isAndroidApp: boolean };
-
 // 今の版にある項目だけを返す（ほかの版にだけある欄は、探しても開いた先に無いので出さない）。
-export function settingsSearchEntriesFor({ isDesktopApp, isAndroidApp }: AppKinds): SettingsSearchEntry[] {
-  return SETTINGS_SEARCH_ENTRIES.filter(({ onlyIn }) => onlyIn === undefined || (onlyIn === "desktopApp" ? isDesktopApp : isAndroidApp));
+export function settingsSearchEntriesFor(currentApp: Record<AppKind, boolean>): SettingsSearchEntry[] {
+  return SETTINGS_SEARCH_ENTRIES.filter(({ onlyIn }) => onlyIn === undefined || currentApp[onlyIn]);
 }
