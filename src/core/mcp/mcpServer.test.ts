@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleMcpRequest, MCP_PROTOCOL_VERSION, type McpServerDefinition, McpToolError } from "./mcpServer";
+import { handleMcpRequest, MCP_PROTOCOL_VERSION, type McpServerDefinition, McpToolError, McpToolMedia } from "./mcpServer";
 
 const server: McpServerDefinition = {
   name: "sedum-note",
@@ -15,6 +15,11 @@ const server: McpServerDefinition = {
         }
         return { echoed: toolArguments.text };
       },
+    },
+    {
+      name: "photo", title: "Photo", description: "returns an image", readOnly: true, destructive: false,
+      inputSchema: { type: "object", properties: {} },
+      run: async () => new McpToolMedia({ fileName: "a.png" }, { mimeType: "image/png", base64: "iVBORw==" }),
     },
   ],
 };
@@ -46,11 +51,11 @@ describe("handleMcpRequest", () => {
 
   it("tools/list で、ツールの名前・説明・引数の形・読むだけかどうかを返す", async () => {
     const { message } = await call("tools/list");
-    expect(message.result.tools).toEqual([{
+    expect(message.result.tools[0]).toEqual({
       name: "echo", title: "Echo", description: "returns the text",
       inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-    }]);
+    });
   });
 
   it("tools/call で、ツールの結果を文字で返す", async () => {
@@ -58,6 +63,12 @@ describe("handleMcpRequest", () => {
     expect(status).toBe(200);
     expect(message.result.isError).toBe(false);
     expect(JSON.parse(message.result.content[0].text)).toEqual({ echoed: "こんにちは" });
+  });
+
+  it("tools/call で、画像の結果を、説明の文字と画像で返す", async () => {
+    const { message } = await call("tools/call", { name: "photo" }, { "mcp-name": "photo" });
+    expect(JSON.parse(message.result.content[0].text)).toEqual({ fileName: "a.png" });
+    expect(message.result.content[1]).toEqual({ type: "image", data: "iVBORw==", mimeType: "image/png" });
   });
 
   it("ツールの中の失敗は、失敗した結果として返す", async () => {

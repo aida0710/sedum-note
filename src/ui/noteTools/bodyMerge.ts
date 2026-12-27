@@ -263,7 +263,7 @@ async function mergeListItems({ ours, base, theirs }: ThreeWay<JSONContent>, rea
 }
 
 // セルの中身。Markdown の表のセルは段落 1 つなので、段落 1 つだけのセルなら、書式を残して直せる。
-async function mergeCellContent({ ours, base, theirs }: ThreeWay<JSONContent>, reader: BlockReader): Promise<JSONContent["content"]> {
+export async function mergeCellContent({ ours, base, theirs }: ThreeWay<JSONContent>, reader: BlockReader): Promise<JSONContent["content"]> {
   const [ourBlock, ...otherBlocks] = ours.content ?? [];
   const [baseBlock, theirBlock] = [base.content?.[0], theirs.content?.[0]];
   if (!ourBlock || otherBlocks.length > 0 || !baseBlock || !theirBlock || ourBlock.type !== theirBlock.type) {

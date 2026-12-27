@@ -24,6 +24,11 @@ export function writeBodyDocument(body: Y.XmlFragment, document: JSONContent): v
   }
 }
 
+// 今の本文の、index 番目のブロックの前に足す。ほかのブロックには触らないので、ほかの所を書いている編集とは、ぶつからない。
+export function insertBodyBlocks(body: Y.XmlFragment, index: number, blocks: JSONContent[]): void {
+  body.doc!.transact(() => body.insert(index, elementsOf(blocks)), NOTE_TOOL_ORIGIN);
+}
+
 // 書き換えて済む（要素を残せる）のは、同じ種類のものどうしだけ。
 const elementSimilarity = (left: JSONContent, right: JSONContent): number =>
   (left.type !== right.type ? 0 : Math.max(textSimilarity(comparableText(left), comparableText(right)), Number.MIN_VALUE));

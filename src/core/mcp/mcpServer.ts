@@ -35,7 +35,7 @@ export type McpTool = {
   readOnly: boolean;
   // 元に戻せない変更をするツールは true。
   destructive: boolean;
-  // 結果は JSON にできる値。失敗は McpToolError を投げる。
+  // 結果は JSON にできる値か、画像（McpToolMedia）。失敗は McpToolError を投げる。
   run: (toolArguments: JsonObject) => Promise<unknown>;
 };
 
@@ -45,6 +45,11 @@ export class McpToolError extends Error {
     super(message);
     this.name = "McpToolError";
   }
+}
+
+// 画像を見せる結果。description は、画像と一緒に返す説明（JSON にできる値）。
+export class McpToolMedia {
+  constructor(readonly description: unknown, readonly image: { mimeType: string; base64: string }) {}
 }
 
 export type McpServerDefinition = {
@@ -147,11 +152,18 @@ function describeTool(tool: McpTool): JsonObject {
 async function callTool(tool: McpTool, toolArguments: JsonObject): Promise<JsonObject> {
   try {
     const result = await tool.run(toolArguments);
-    return { content: [{ type: "text", text: typeof result === "string" ? result : JSON.stringify(result, null, 2) }], isError: false };
+    return { content: contentOf(result), isError: false };
   } catch (error) {
     const message = error instanceof McpToolError ? error.message : `the tool failed: ${error instanceof Error ? error.message : String(error)}`;
     return { content: [{ type: "text", text: message }], isError: true };
   }
+}
+
+function contentOf(result: unknown): JsonObject[] {
+  if (result instanceof McpToolMedia) {
+    return [...contentOf(result.description), { type: "image", data: result.image.base64, mimeType: result.image.mimeType }];
+  }
+  return [{ type: "text", text: typeof result === "string" ? result : JSON.stringify(result, null, 2) }];
 }
 
 function failure(status: number, id: unknown, code: number, message: string, data?: JsonObject): McpHttpResponse {
