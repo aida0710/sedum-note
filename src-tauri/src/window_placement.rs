@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, Window, WindowEvent};
 
 use crate::main_window::MAIN_WINDOW_LABEL;
-use crate::window_bounds::{bounds_of, fills, fit_into, frame_size_of, set_bounds, work_area_of, FrameSize, WindowBounds, WorkArea};
+use crate::window_bounds::{
+  bounds_of, current_work_area_of, fills, fit_into, fit_into_current_screen, frame_size_of, set_bounds, work_area_of, FrameSize, WindowBounds, WorkArea,
+};
 
 // アプリの設定のフォルダに置く、覚えた位置と大きさのファイル。
 const PLACEMENT_FILE_NAME: &str = "window-placement.json";
@@ -51,8 +53,7 @@ pub fn place(window: &Window) {
 
 fn place_at(window: &Window, placement: Option<WindowPlacement>) -> tauri::Result<()> {
   let frame = frame_size_of(window)?;
-  // 画面が分からない環境（一部の Wayland）では、位置を直せない。
-  let current_work_area = window.current_monitor()?.or(window.primary_monitor()?).map(|monitor| work_area_of(&monitor));
+  let current_work_area = current_work_area_of(window)?;
   let placed_bounds = match placement.and_then(|placement| placement.bounds) {
     Some(bounds) => {
       let work_areas: Vec<WorkArea> = window.available_monitors()?.iter().map(work_area_of).collect();
@@ -60,14 +61,7 @@ fn place_at(window: &Window, placement: Option<WindowPlacement>) -> tauri::Resul
       set_bounds(window, reachable_bounds)?;
       reachable_bounds
     }
-    None => {
-      let bounds = bounds_of(window)?;
-      let fitted_bounds = current_work_area.map_or(bounds, |work_area| fit_into(work_area, frame, bounds));
-      if fitted_bounds != bounds {
-        set_bounds(window, fitted_bounds)?;
-      }
-      fitted_bounds
-    }
+    None => fit_into_current_screen(window)?,
   };
   // Mac の最大化は、呼ぶたびに最大化と元の大きさが入れ替わる。作業領域いっぱいに置いたウィンドウは、それだけで最大化した
   // ことになっていて、呼ぶと逆に小さくなる。

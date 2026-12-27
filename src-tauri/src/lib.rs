@@ -3,6 +3,8 @@ mod main_window;
 #[cfg(desktop)]
 mod mcp_gateway;
 #[cfg(desktop)]
+mod note_window;
+#[cfg(desktop)]
 mod printing;
 #[cfg(desktop)]
 mod relaunch;
@@ -28,7 +30,7 @@ pub fn run() {
     .manage(main_window::MainWindowOpening::default())
     .manage(window_placement::WindowPlacementMemory::default())
     .on_window_event(window_placement::remember_on_leaving);
-  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動、ウィンドウの位置の記憶）。Android のアプリは、
+  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動、メモの別のウィンドウ、ウィンドウの位置の記憶）。Android のアプリは、
   // 裏に回ると止められるので窓口を開けず、印刷の画面を出す手段も無く、自分を更新しない。常駐は、Windows と Mac にだけある。
   #[cfg(all(desktop, not(any(target_os = "windows", target_os = "macos"))))]
   let builder = builder.manage(mcp_gateway::McpGatewayState::default()).invoke_handler(tauri::generate_handler![
@@ -36,6 +38,7 @@ pub fn run() {
     mcp_gateway::mcp_stop,
     mcp_gateway::mcp_set_token,
     mcp_gateway::mcp_respond,
+    note_window::show_note_window,
     printing::print_window,
     relaunch::relaunch_app,
     window_placement::set_remember_window_placement
@@ -50,6 +53,7 @@ pub fn run() {
       mcp_gateway::mcp_stop,
       mcp_gateway::mcp_set_token,
       mcp_gateway::mcp_respond,
+      note_window::show_note_window,
       printing::print_window,
       relaunch::relaunch_app,
       resident::set_resident,
@@ -88,10 +92,13 @@ pub fn run() {
     if let tauri::RunEvent::Exit = _event {
       window_placement::remember_main_window(_app);
     }
-    // Mac では、ウィンドウを隠している間に Dock のアイコンを押されたら、ウィンドウを出す。
+    // Mac では、最初のウィンドウを閉じるか隠している間に Dock のアイコンを押されたら、最初のウィンドウを出す。メモを別に開いた
+    // ウィンドウが残っていても出す（ほかに、最初のウィンドウを開き直す手段が無い）。
     #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
-      main_window::show_main_window(_app);
+    if let tauri::RunEvent::Reopen { has_visible_windows, .. } = _event {
+      if !has_visible_windows || main_window::is_closed_or_hidden(_app) {
+        main_window::show_main_window(_app);
+      }
     }
   });
 }
