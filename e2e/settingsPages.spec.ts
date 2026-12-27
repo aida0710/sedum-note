@@ -219,8 +219,8 @@ test("「このアプリについて」には、アイコンの元の絵を切�
   await page.getByRole("navigation", { name: "設定のページ" }).getByRole("button", { name: "このアプリについて", exact: true }).click();
   const artwork = page.getByRole("img", { name: /アプリのアイコンの元の絵/ });
   await expect.poll(() => artwork.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([1024, 1024]);
-  await expect(page.getByText(/^このアプリのバージョンは /)).toBeVisible();
-  await expect(page.getByRole("button", { name: "GitHub でソースコードを見る" })).toBeVisible();
+  await expect(page.getByText(/^このアプリのバージョンは/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "GitHubでソースコードを見る" })).toBeVisible();
 });
 
 test("「このアプリについて」から、アプリと使っているソフトウェアのライセンス、データの扱いを開け、戻れる", async ({ page }) => {
@@ -229,7 +229,7 @@ test("「このアプリについて」から、アプリと使っているソ�
   await page.getByRole("navigation", { name: "設定のページ" }).getByRole("button", { name: "このアプリについて", exact: true }).click();
 
   await page.getByRole("button", { name: "ライセンス", exact: true }).click();
-  await page.getByText("Apache License 2.0 の全文").click();
+  await page.getByText("Apache License 2.0の全文").click();
   await expect(page.getByText(/TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION/)).toBeVisible();
   const search = page.getByRole("searchbox", { name: "名前かライセンスで絞り込む" });
   await search.fill("yjs");
@@ -241,7 +241,7 @@ test("「このアプリについて」から、アプリと使っているソ�
 
   await page.getByRole("button", { name: "「このアプリについて」に戻る" }).click();
   await page.getByRole("button", { name: "データの扱い", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "AI の機能" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AIの機能" })).toBeVisible();
   await page.getByRole("button", { name: "「このアプリについて」に戻る" }).click();
   await page.getByRole("button", { name: "バックアップを開く" }).click();
   await expect(page.getByRole("heading", { name: "バックアップ" })).toBeVisible();

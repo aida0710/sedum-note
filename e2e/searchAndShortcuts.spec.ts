@@ -105,10 +105,10 @@ test("設定でショートカットのキーを変えられる。使ってい�
   await expect(keyButton("メモを作成")).toHaveText("キーを押してください…");
   // 押したキーは、ほかのショートカット（Ctrl+K のコマンドパレット）に渡らず、使っているキーとして断る。
   await page.keyboard.press("Control+k");
-  await expect(page.getByRole("alert")).toHaveText("Ctrl + K は「コマンドパレット」で使っています。先にそちらのキーを変えてください。");
+  await expect(page.getByRole("alert")).toHaveText("Ctrl + Kは「コマンドパレット」で使っています。先にそちらのキーを変えてください。");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+b");
-  await expect(page.getByRole("alert")).toContainText("Ctrl + B は、文字の編集やコピーなどに使われているので");
+  await expect(page.getByRole("alert")).toContainText("Ctrl + Bは、文字の編集やコピーなどに使われているので");
   await page.keyboard.press("Control+Alt+m");
   await expect(keyButton("メモを作成")).toHaveText("Ctrl + Alt + M");
   await expect(page.getByRole("alert")).toHaveCount(0);

@@ -43,7 +43,7 @@ export function SyncSection({ session, vault, onOpenUpdatePage }: SyncSectionPro
       <section className="settings-section">
         <h2>{translate("settings.sync")}</h2>
         <p>{translate("settings.syncDescription")}</p>
-        {remoteConfig && <SyncOverview session={session} onOpenUpdatePage={onOpenUpdatePage} />}
+        {remoteConfig && <SyncOverview session={session} remoteConfig={remoteConfig} onOpenUpdatePage={onOpenUpdatePage} />}
         {remoteConfig && !changingTarget ? (
           <>
             <div className="sync-target-summary">
@@ -153,14 +153,14 @@ function describeSyncTarget(remoteConfig: RemoteConfig): string {
 }
 
 // 自動の同期の入り切りと、今の状態、「今すぐ同期」。
-function SyncOverview({ session, onOpenUpdatePage }: Pick<SyncSectionProps, "session" | "onOpenUpdatePage">) {
+function SyncOverview({ session, remoteConfig, onOpenUpdatePage }: Pick<SyncSectionProps, "session" | "onOpenUpdatePage"> & { remoteConfig: RemoteConfig }) {
   const { autoSync } = useDevicePreferences();
   const syncNow = useAsyncAction(session.syncNow);
   return (
     <div className="sync-overview">
       <SettingCheckboxRow controlId="sync-auto-sync" label={translate("settings.autoSync")} hint={translate("settings.autoSyncHint")} checked={autoSync}
         onChange={(enabled) => updateDevicePreferences({ autoSync: enabled })} />
-      <SyncStatusDetail status={session.syncStatus} autoSync={autoSync} onOpenUpdatePage={onOpenUpdatePage} />
+      <SyncStatusDetail status={session.syncStatus} remoteConfig={remoteConfig} autoSync={autoSync} onOpenUpdatePage={onOpenUpdatePage} />
       {syncNow.errorMessage && <div className="form-error" role="alert">{syncNow.errorMessage}</div>}
       <div className="form-actions">
         <button type="button" className="secondary-button" disabled={syncNow.busy || session.syncStatus?.state === "delegated"} onClick={() => void syncNow.run(undefined)}>
@@ -171,9 +171,9 @@ function SyncOverview({ session, onOpenUpdatePage }: Pick<SyncSectionProps, "ses
   );
 }
 
-type SyncStatusDetailProps = { status: SyncStatus | null; autoSync: boolean; onOpenUpdatePage: () => void };
+type SyncStatusDetailProps = { status: SyncStatus | null; remoteConfig: RemoteConfig; autoSync: boolean; onOpenUpdatePage: () => void };
 
-function SyncStatusDetail({ status, autoSync, onOpenUpdatePage }: SyncStatusDetailProps) {
+function SyncStatusDetail({ status, remoteConfig, autoSync, onOpenUpdatePage }: SyncStatusDetailProps) {
   if (status === null) {
     return null;
   }
@@ -200,7 +200,7 @@ function SyncStatusDetail({ status, autoSync, onOpenUpdatePage }: SyncStatusDeta
         <div><button type="button" className="secondary-button" onClick={onOpenUpdatePage}>{translate("settings.syncOpenUpdatePage")}</button></div>
       )}
       {/* Web 版で届かないときは、文が案内する CORS の設定をその場で開けるようにする（アプリでは CorsGuide が何も出さない）。 */}
-      {status.error instanceof ObjectStoreError && status.error.reason === "unreachable" && <CorsGuide />}
+      {status.error instanceof ObjectStoreError && status.error.reason === "unreachable" && <CorsGuide remoteConfig={remoteConfig} />}
       <p className="hint">{lastSynced}</p>
     </>
   );
