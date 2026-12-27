@@ -47,8 +47,9 @@ describe("Markdown の書き出しと取り込み", () => {
     await source.flush();
 
     const target = await newRepository();
-    expect(await importMarkdownNotes(target, unzipToSources((await exportAll(source)).bytes))).toEqual({ noteCount: 1 });
+    const { noteIds } = await importMarkdownNotes(target, unzipToSources((await exportAll(source)).bytes));
     const [imported] = target.notes();
+    expect(noteIds).toEqual([imported!.id]);
     expect(target.notebooks().map((notebook) => notebook.content.name)).toEqual(["旅行"]);
     expect([imported!.content.title, imported!.content.notebookId, bodyPlainText(imported!.body)]).toEqual(["沖縄", target.notebooks()[0]!.id, "2日目はシュノーケル"]);
     expect(imported!.content.attachments.map((attachment) => [attachment.fileName, attachment.mimeType])).toEqual([["beach.png", "image/png"]]);

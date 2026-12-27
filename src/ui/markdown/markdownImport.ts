@@ -26,14 +26,14 @@ export type ImportSourceFile = { path: string; bytes: Uint8Array };
 export async function readImportSources(files: File[]): Promise<ImportSourceFile[]> {
   const sources: ImportSourceFile[] = [];
   for (const file of files) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (isZip(bytes)) {
-      sources.push(...unzipSources(bytes));
-    } else {
-      sources.push({ path: file.name, bytes });
-    }
+    sources.push(...expandedSourcesOf({ path: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }));
   }
   return sources;
+}
+
+// zip なら中のファイルに広げ、ほかのファイルはそのまま返す。
+export function expandedSourcesOf(file: ImportSourceFile): ImportSourceFile[] {
+  return isZip(file.bytes) ? unzipSources(file.bytes) : [file];
 }
 
 // zip のファイルの先頭の 4 バイト（PK\x03\x04）。名前の拡張子ではなく中身で見分ける。
@@ -65,8 +65,8 @@ function isIgnoredPath(path: string): boolean {
 // パスの区切りの間にあっても、フォルダの名前ではないもの（先頭の「/」の前の空、今の場所、1 つ上）。
 const NON_FOLDER_SEGMENTS = ["", ".", ".."];
 
-// reportProgress には、取り込んだメモの数を 1 件ごとに渡す。
-export async function importMarkdownNotes(repository: NoteRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteCount: number }> {
+// reportProgress には、取り込んだメモの数を 1 件ごとに渡す。作ったメモの ID を返す。
+export async function importMarkdownNotes(repository: NoteRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteIds: string[] }> {
   const markdownSources = sources.filter((source) => MARKDOWN_FILE_PATTERN.test(source.path));
   if (markdownSources.length === 0) {
     throw new UserFacingError(translate("settings.markdownNothingToImport"));
@@ -82,7 +82,7 @@ export async function importMarkdownNotes(repository: NoteRepository, sources: I
     await repository.flush();
   });
   reportProgress?.({ done: markdownSources.length, total: markdownSources.length });
-  return { noteCount: markdownSources.length };
+  return { noteIds: plannedNotes.map(({ noteId }) => noteId) };
 }
 
 // 取り込む 1 件。本文より先に全部のメモの ID を決めておくと、互いに指し合うリンクも、作る順番に関わらずつなげる。
