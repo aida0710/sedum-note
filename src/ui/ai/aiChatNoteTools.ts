@@ -12,7 +12,7 @@ import type { NoteTool } from "../noteTools/noteTool";
 // 1 回に返す本文の長さ。ローカルの LLM の 32K トークン程度の文脈でも、ほかの会話と一緒に収まる大きさ。
 export const MAX_NOTE_CHARACTERS = 30_000;
 
-const TOOLS_RETURNING_LONG_TEXT = ["get_note", "get_note_blocks", "read_attachment"];
+const TOOLS_RETURNING_LONG_TEXT = ["get_note", "get_note_blocks", "get_note_history", "read_attachment"];
 
 const readInParts = (tool: NoteTool): NoteTool => ({
   ...tool,

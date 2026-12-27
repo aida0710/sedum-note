@@ -2,7 +2,7 @@
 
 import type { JSONContent } from "@tiptap/core";
 import type { VersionChangedBy } from "../../core/local/localStore";
-import { base64ToBytes, bytesToBase64 } from "../../core/crypto/base64";
+import { bytesToBase64 } from "../../core/crypto/base64";
 import { ATTACHMENT_FILE_NODE, ATTACHMENT_IMAGE_NODE } from "../../core/notes/bodyText";
 import { filterNotes } from "../../core/notes/noteFilter";
 import { summarizeNote } from "../../core/notes/noteQueries";
@@ -21,6 +21,7 @@ import { mimeTypeOfFileName } from "../markdown/mimeTypeOfFileName";
 import { insertionIndex } from "./bodySections";
 import { insertBodyBlocks } from "./bodyWriter";
 import { bodyJsonOf } from "./documentJson";
+import { FILE_BASE64_SCHEMA, FILE_TEXT_SCHEMA, fileBytesOf } from "./fileContents";
 import { bodyChangeTo } from "./noteBodyChange";
 import { DRY_RUN_SCHEMA, type NoteBodyEditor } from "./noteBodyEdit";
 import { ALWAYS_CURRENT, type NoteTool, NoteToolError, NoteToolMedia, type ToolArguments } from "./noteTool";
@@ -167,20 +168,6 @@ export function attachmentTools(context: NoteToolContext, editNoteBody: NoteBody
     },
   };
 
-  const newFileBytes = (toolArguments: ToolArguments): Uint8Array => {
-    const [text, base64] = [optionalString(toolArguments, "text"), optionalString(toolArguments, "base64")];
-    if ((text === undefined) === (base64 === undefined)) {
-      throw new NoteToolError(passesFileContents ? "pass either text or base64" : "text is required");
-    }
-    if (text !== undefined) {
-      return new TextEncoder().encode(text);
-    }
-    try {
-      return base64ToBytes(base64!.replace(/\s/g, ""));
-    } catch {
-      throw new NoteToolError("base64 is not valid base64");
-    }
-  };
   const fileNameArgument = (toolArguments: ToolArguments): string | undefined => {
     const fileName = optionalString(toolArguments, "fileName");
     if (fileName !== undefined && attachmentNameProblem(fileName) !== null) {
@@ -197,15 +184,15 @@ export function attachmentTools(context: NoteToolContext, editNoteBody: NoteBody
     inputSchema: objectSchema({
       ...NOTE_ID_PROPERTY,
       fileName: { type: "string", description: "With its extension, which decides the type of the file" },
-      text: { type: "string", description: "The contents of a text file" },
-      ...(passesFileContents ? { base64: { type: "string", description: "The contents of any other file, as base64" } } : {}),
+      text: FILE_TEXT_SCHEMA,
+      ...(passesFileContents ? { base64: FILE_BASE64_SCHEMA } : {}),
       heading: { type: "string", description: "Put it in the section under the heading with exactly this text" },
       atStart: { type: "boolean", description: "true puts it at the start instead of the end: the top of the body, or right under the heading" },
-    }, ["noteId", "fileName"]),
+    }, ["noteId", "fileName", ...(passesFileContents ? [] : ["text"])]),
     prepare: async (toolArguments) => {
       const note = noteOf(toolArguments);
       const fileName = fileNameArgument(toolArguments)!.trim();
-      const bytes = newFileBytes(toolArguments);
+      const bytes = fileBytesOf(toolArguments);
       if (bytes.length > MAX_ATTACHMENT_BYTES) {
         throw new NoteToolError(`a file can be at most ${MAX_ATTACHMENT_BYTES} bytes`);
       }

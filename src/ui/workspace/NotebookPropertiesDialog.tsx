@@ -137,15 +137,6 @@ export function NotebookPropertiesDialog({ notebook, repository, autoFocusAddBut
       },
     });
   };
-  // 選択肢の名前を変えたら、その値を入れたメモも新しい名前に書き換える（書き換えないと、ボードのどの列にも出なくなる）。
-  const renameOption = async (property: PropertyDefinition, option: string, newName: string) => {
-    await save(property, { options: property.options.map((candidate) => (candidate === option ? newName : candidate)) });
-    for (const note of repository.notes()) {
-      if (note.content.notebookId === notebook.id && note.content.propertyValues[property.id] === option) {
-        await repository.setNotePropertyValue(note.id, property.id, newName);
-      }
-    }
-  };
   // 保存していない名前や選択肢があれば、捨ててよいかを聞いてから閉じる。
   const close = async () => {
     if (!hasDrafts || await dialogs.confirm({ message: translate("property.discardConfirm"), confirmLabel: translate("property.discard"), danger: true })) {
@@ -173,7 +164,7 @@ export function NotebookPropertiesDialog({ notebook, repository, autoFocusAddBut
                 onNewOptionTextChange={(newOptionText) => changeDraft(property.id, { newOptionText })}
                 onAdd={() => saveDrafts(property.id)}
                 onRemove={(option) => void removeOption(property, option)}
-                onRename={(option, newName) => void renameOption(property, option, newName)} />
+                onRename={(option, newName) => void repository.renamePropertyOption({ notebookId: notebook.id, propertyId: property.id, option, newName })} />
             )}
           </div>
         )).concat(newProperty ? [

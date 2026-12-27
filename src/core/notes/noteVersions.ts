@@ -55,20 +55,24 @@ export class NoteVersionHistory {
 
   // 今の状態を、間隔に関わらず残す。changedBy は、その状態を作ったもの（AI・MCP・プラグインが変えた直後）。
   // 無ければ利用者が書いた状態（AI などが変える直前の、利用者の書きかけ）。何も書いていない状態と、いちばん新しい版と
-  // 同じ状態は残さない。
-  async captureState(recordId: string, sealed: Uint8Array, changedBy?: VersionChangedBy): Promise<void> {
+  // 同じ状態は残さない。その状態の版の ID（同じ状態の版があれば、その版）を返す。何も書いていなければ null。
+  async captureState(recordId: string, sealed: Uint8Array, changedBy?: VersionChangedBy): Promise<string | null> {
     const doc = await this.#openDocument(recordId, sealed);
     if (doc === null) {
-      return;
+      return null;
     }
     try {
-      if (isEmptyBody(doc) || await this.#hasSameContentAsNewestVersion(recordId, doc)) {
-        return;
+      if (isEmptyBody(recordBody(doc))) {
+        return null;
+      }
+      const sameVersionId = await this.#newestVersionIdWithSameContent(recordId, doc);
+      if (sameVersionId !== null) {
+        return sameVersionId;
       }
     } finally {
       doc.destroy();
     }
-    await this.#putAndRemoveOutdated(recordId, { reason: "edit", changedBy }, sealed);
+    return this.#putAndRemoveOutdated(recordId, { reason: "edit", changedBy }, sealed);
   }
 
   // 履歴の版へ戻す直前に呼ぶ。戻す前の状態を、間隔に関わらず残す。
@@ -121,31 +125,35 @@ export class NoteVersionHistory {
     await this.#dependencies.localStore.deleteVersionsOfRecord(recordId);
   }
 
-  async #put(recordId: string, capture: Pick<LocalVersionEntry, "reason" | "changedBy">, sealed: Uint8Array): Promise<void> {
+  async #put(recordId: string, capture: Pick<LocalVersionEntry, "reason" | "changedBy">, sealed: Uint8Array): Promise<string> {
     const versions = await this.#dependencies.localStore.listVersions(recordId);
     // AI が変える前と後のように、同じミリ秒に続けて残すことがある。並びが前後しないよう、前に残した版より後の時刻にする。
     const latestCapturedAt = Math.max(0, ...versions.map((version) => new Date(version.capturedAt).getTime()));
     const capturedAt = new Date(Math.max(this.#dependencies.now().getTime(), latestCapturedAt + 1)).toISOString();
-    await this.#dependencies.localStore.putVersion({ id: newRandomId(), recordId, ...capture, sealed, capturedAt, uploaded: false });
+    const id = newRandomId();
+    await this.#dependencies.localStore.putVersion({ id, recordId, ...capture, sealed, capturedAt, uploaded: false });
+    return id;
   }
 
-  async #putAndRemoveOutdated(recordId: string, capture: Pick<LocalVersionEntry, "reason" | "changedBy">, sealed: Uint8Array): Promise<void> {
-    await this.#put(recordId, capture, sealed);
+  async #putAndRemoveOutdated(recordId: string, capture: Pick<LocalVersionEntry, "reason" | "changedBy">, sealed: Uint8Array): Promise<string> {
+    const id = await this.#put(recordId, capture, sealed);
     await this.#removeOutdatedVersions(recordId);
+    return id;
   }
 
-  // いちばん新しく残した版（取り込みの前の控えを除く）と、題と本文が同じか。AI が変える前に残した状態を、変えたあとの
-  // 保存でもう一度残さないため（編集した時刻の書き込みだけでも暗号文は変わるので、中身で比べる）。
-  async #hasSameContentAsNewestVersion(recordId: string, doc: Y.Doc): Promise<boolean> {
+  // いちばん新しく残した版（取り込みの前の控えを除く）の題と本文が doc と同じなら、その版の ID。AI が変える前に残した状態を、
+  // 変えたあとの保存でもう一度残さないため（編集した時刻の書き込みだけでも暗号文は変わるので、中身で比べる）。
+  async #newestVersionIdWithSameContent(recordId: string, doc: Y.Doc): Promise<string | null> {
     const newest = (await this.#dependencies.localStore.listVersions(recordId))
       .filter((version) => version.reason !== "sync")
       .sort((left, right) => right.capturedAt.localeCompare(left.capturedAt))[0];
     const newestDoc = newest ? await this.#openDocument(recordId, newest.sealed) : null;
-    if (newestDoc === null) {
-      return false;
+    if (newest === undefined || newestDoc === null) {
+      return null;
     }
     try {
-      return readField(newestDoc, "title") === readField(doc, "title") && recordBody(newestDoc).toString() === recordBody(doc).toString();
+      const isSame = readField(newestDoc, "title") === readField(doc, "title") && isSameBody(recordBody(newestDoc), recordBody(doc));
+      return isSame ? newest.id : null;
     } finally {
       newestDoc.destroy();
     }
@@ -172,7 +180,12 @@ export class NoteVersionHistory {
   }
 }
 
-// 何も書いていない状態か（残しても戻す中身が無い）。
-function isEmptyBody(doc: Y.Doc): boolean {
-  return bodyPlainText(recordBody(doc)) === "" && bodyAttachments(recordBody(doc)).length === 0;
+// 何も書いていない本文か（残しても戻す中身が無い）。
+export function isEmptyBody(body: Y.XmlFragment): boolean {
+  return bodyPlainText(body) === "" && bodyAttachments(body).length === 0;
+}
+
+// 書式や属性も含めて、同じ本文か。
+export function isSameBody(left: Y.XmlFragment, right: Y.XmlFragment): boolean {
+  return left.toString() === right.toString();
 }

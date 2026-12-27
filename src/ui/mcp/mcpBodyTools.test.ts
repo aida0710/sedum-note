@@ -147,7 +147,7 @@ describe("MCP の replace_text_in_notes", () => {
     const first = (await run("create_note", { title: "旧社名の件", markdown: "旧**社名**と旧社名 #work\n\n[旧社名](https://example.com/旧社名)", notebookId })).noteId as string;
     const second = (await run("create_note", { title: "控え", markdown: "旧社名" })).noteId as string;
     const trashed = (await run("create_note", { title: "捨てた", markdown: "旧社名" })).noteId as string;
-    await run("move_note_to_trash", { noteId: trashed });
+    await run("move_notes_to_trash", { noteIds: [trashed] });
     const markdownOf = async (noteId: string): Promise<string> => (await run("get_note", { noteId })).markdown;
     return { ...over, notebookId, first, second, trashed, markdownOf };
   }

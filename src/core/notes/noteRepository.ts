@@ -16,12 +16,14 @@ import { blobBinding } from "../sync/remoteLayout";
 import { changesBodyContent } from "./bodyContentChange";
 import { copyBodyBlocks, replaceBodyWithCopyOf } from "./bodyCopy";
 import { bodyAttachments, bodyLinkedNoteIds } from "./bodyText";
+import { type BulkChange, type BulkChangedNote, BulkChangeHistory } from "./bulkChangeHistory";
 import { databaseViewFromField } from "./databaseView";
 import { isDueTime } from "./dueTimes";
+import { type NoteFieldChange, noteFieldChangesBetween, noteFieldValuesOf } from "./noteFieldChanges";
 import { isNotebookWithin } from "./noteQueries";
 import { PROPERTY_DEFINITION_FIELD_PREFIX, PROPERTY_VALUE_FIELD_PREFIX, type PropertyDefinition, propertyDefinitionFromField, type PropertyValue } from "./noteProperties";
 import { type AttachmentReference, type LiveNote, type LiveNotebook, type LiveRecord, type LiveSavedSearch, type NotebookContent, PAGE_ALIGNMENTS, type PageAlignment, type SavedSearchContent } from "./noteRecords";
-import { type NoteVersion, NoteVersionHistory } from "./noteVersions";
+import { isEmptyBody, isSameBody, type NoteVersion, NoteVersionHistory } from "./noteVersions";
 import type { RecordChangeChannel } from "./recordChangeChannel";
 import { type RepositoryChangeOrigin, RepositoryChangeNotifier } from "./repositoryChangeNotifier";
 import { openRecordPayload, type RecordPayload, sealRecordPayload } from "./recordCodec";
@@ -80,6 +82,13 @@ export type TemplateNoteInput = {
   changes?: NoteChanges;
 };
 
+// まとめて変える操作の中で、noteIds のメモを変える所（change）を包む。changesBody は、本文を変えるか（変えるなら履歴も残す）。
+export type ChangeRecordedNotes = <Result>(target: { noteIds: string[]; changesBody: boolean }, change: () => Promise<Result>) => Promise<Result>;
+
+// まとめて変えたのを戻した結果の、メモごとの中身。keptFields は、あとで変わっていたので戻さなかった項目の名前。
+export type UndoneNote = { noteId: string; keptFields: string[] };
+export const BODY_FIELD = "body";
+
 export type { RepositoryChangeOrigin } from "./repositoryChangeNotifier";
 
 // ほかのウィンドウが手元の保存に書いた中身を、開いている文書へマージするときの origin。このウィンドウの編集ではないので、
@@ -131,12 +140,14 @@ export class NoteRepository {
   readonly #writesInProgress = new Set<Promise<void>>();
   #closed = false;
   readonly #versionHistory: NoteVersionHistory;
+  readonly #bulkChangeHistory: BulkChangeHistory;
 
   constructor(dependencies: NoteRepositoryDependencies) {
     this.#dependencies = dependencies;
     this.#versionHistory = new NoteVersionHistory({
       localStore: dependencies.localStore, masterKey: dependencies.masterKey, now: () => this.#now(),
     });
+    this.#bulkChangeHistory = new BulkChangeHistory(dependencies);
     dependencies.recordChangeChannel?.subscribe((recordId) => void this.#adoptRecordStoredByOtherWindow(recordId));
   }
 
@@ -279,19 +290,28 @@ export class NoteRepository {
   }
 
   // AI・MCP・プラグインが本文を変える直前に呼ぶ。利用者の書きかけを、間隔に関わらず「自分の編集」として履歴に残す
-  // （AI などの変更と混ぜないため。変更を取り消せるようにも）。
-  async captureVersionBeforeChange(noteId: string): Promise<void> {
+  // （AI などの変更と混ぜないため。変更を取り消せるようにも）。その状態の版の ID を返す。何も書いていなければ null。
+  async captureVersionBeforeChange(noteId: string): Promise<string | null> {
     const stored = await this.#storedNoteEntry(noteId);
-    if (stored) {
-      await this.#versionHistory.captureState(noteId, stored.sealed);
-    }
+    return stored ? this.#versionHistory.captureState(noteId, stored.sealed) : null;
   }
 
-  // AI・MCP・プラグインが本文を変えた直後に呼ぶ。変えた結果を、誰が変えたかと一緒に履歴に残す。
-  async captureVersionAfterChange(noteId: string, changedBy: VersionChangedBy): Promise<void> {
+  // AI・MCP・プラグインが本文を変えた直後に呼ぶ。変えた結果を、誰が変えたかと一緒に履歴に残す。返すものは、変える前と同じ。
+  async captureVersionAfterChange(noteId: string, changedBy: VersionChangedBy): Promise<string | null> {
     const stored = await this.#storedNoteEntry(noteId);
-    if (stored) {
-      await this.#versionHistory.captureState(noteId, stored.sealed, changedBy);
+    return stored ? this.#versionHistory.captureState(noteId, stored.sealed, changedBy) : null;
+  }
+
+  // 履歴の版の本文を、read の中でだけ読ませる（終わったら版の文書を閉じる）。版が無ければ RecordNotFoundError。
+  async readNoteVersionBody<Result>({ noteId, versionId }: { noteId: string; versionId: string }, read: (body: Y.XmlFragment) => Result): Promise<Result> {
+    const versionDocument = await this.#versionHistory.openVersionDocument(noteId, versionId);
+    if (versionDocument === null) {
+      throw new RecordNotFoundError(versionId);
+    }
+    try {
+      return read(recordBody(versionDocument));
+    } finally {
+      versionDocument.destroy();
     }
   }
 
@@ -323,33 +343,126 @@ export class NoteRepository {
     }
   }
 
+  // ── まとめて変えた記録 ────────────────────────────
+
+  // 新しい順。
+  bulkChanges(): Promise<BulkChange[]> {
+    return this.#bulkChangeHistory.list();
+  }
+
+  // たくさんのメモを 1 回で変え、undoBulkChange でまとめて戻せるように記録する。work の中では、メモを変えるたびに
+  // changeNotes を通す（通した所の前と後を記録する）。work が途中で失敗しても、それまでに変えた分は記録する。
+  // 何も変わらなければ記録せず、bulkChangeId は null。
+  async recordBulkChange<Result>(
+    { toolName, changedBy }: Pick<BulkChange, "toolName" | "changedBy">,
+    work: (changeNotes: ChangeRecordedNotes) => Promise<Result>,
+  ): Promise<{ bulkChangeId: string | null; result: Result }> {
+    const id = newRandomId();
+    const notes: BulkChangedNote[] = [];
+    const changeNotes: ChangeRecordedNotes = async ({ noteIds, changesBody }, change) => {
+      const statesOf = async (captureBody: (noteId: string) => Promise<string | null>) => {
+        const states = [];
+        for (const noteId of noteIds) {
+          states.push({ noteId, versionId: changesBody ? await captureBody(noteId) : null, fields: noteFieldValuesOf(this.#existingNote(noteId).content) });
+        }
+        return states;
+      };
+      const statesBefore = await statesOf((noteId) => this.captureVersionBeforeChange(noteId));
+      const changeResult = await change();
+      const statesAfter = await statesOf((noteId) => this.captureVersionAfterChange(noteId, changedBy));
+      for (const [index, before] of statesBefore.entries()) {
+        const after = statesAfter[index]!;
+        const fields = noteFieldChangesBetween(before.fields, after.fields);
+        const body = before.versionId === after.versionId ? null : { versionIdBefore: before.versionId, versionIdAfter: after.versionId };
+        if (fields.length > 0 || body !== null) {
+          notes.push({ noteId: before.noteId, fields, body });
+        }
+      }
+      return changeResult;
+    };
+    try {
+      const result = await this.holdChangeNotifications(() => work(changeNotes));
+      return { bulkChangeId: notes.length > 0 ? id : null, result };
+    } finally {
+      await this.flush();
+      if (notes.length > 0) {
+        await this.#dependencies.writeQueue.run(() => this.#bulkChangeHistory.add({ id, changedAt: this.#now().toISOString(), changedBy, toolName, notes }));
+      }
+    }
+  }
+
+  // まとめて変えたメモを、変える前に戻す。変えたあとで、さらに変わった項目と本文は、今のまま残す（あとの編集を消さない）。
+  // 戻し終えた記録は消す。記録が無ければ RecordNotFoundError。
+  async undoBulkChange(id: string, changedBy: VersionChangedBy): Promise<UndoneNote[]> {
+    const change = (await this.bulkChanges()).find((candidate) => candidate.id === id);
+    if (!change) {
+      throw new RecordNotFoundError(id);
+    }
+    return this.holdChangeNotifications(async () => {
+      const undone: UndoneNote[] = [];
+      for (const changedNote of change.notes) {
+        const keptFields = this.note(changedNote.noteId) ? await this.#undoChangesOfNote(changedNote, changedBy) : [];
+        undone.push({ noteId: changedNote.noteId, keptFields });
+      }
+      await this.flush();
+      await this.#dependencies.writeQueue.run(() => this.#bulkChangeHistory.remove(id));
+      return undone;
+    });
+  }
+
+  // 戻さずに残した項目の名前を返す（本文なら BODY_FIELD）。
+  async #undoChangesOfNote({ noteId, fields, body }: BulkChangedNote, changedBy: VersionChangedBy): Promise<string[]> {
+    const isBodyKept = body !== null && !(await this.#undoBodyChange(noteId, body, changedBy));
+    const current = noteFieldValuesOf(this.#existingNote(noteId).content);
+    const isMissingNotebook = ({ field, before }: NoteFieldChange) => field === "notebookId" && before !== null && this.#holders.get(String(before))?.state !== "live";
+    const undoable = fields.filter((change) => (current[change.field] ?? null) === change.after && !isMissingNotebook(change));
+    const valuesBefore = (isPropertyValue: boolean) => Object.fromEntries(undoable
+      .filter(({ field }) => field.startsWith(PROPERTY_VALUE_FIELD_PREFIX) === isPropertyValue)
+      .map(({ field, before }) => [field, before]));
+    const doc = this.#liveDocument(noteId, "note");
+    this.#writeNoteChanges(doc, valuesBefore(false));
+    this.#writeFields(doc, valuesBefore(true));
+    return [...fields.filter((change) => !undoable.includes(change)).map(({ field }) => field), ...(isBodyKept ? [BODY_FIELD] : [])];
+  }
+
+  // 本文が、変えた直後のままなら戻す。戻したかを返す。
+  async #undoBodyChange(noteId: string, { versionIdBefore, versionIdAfter }: NonNullable<BulkChangedNote["body"]>, changedBy: VersionChangedBy): Promise<boolean> {
+    const openVersion = (versionId: string | null) => (versionId === null ? new Y.Doc() : this.#versionHistory.openVersionDocument(noteId, versionId));
+    const [documentBefore, documentAfter] = [await openVersion(versionIdBefore), await openVersion(versionIdAfter)];
+    try {
+      await this.captureVersionBeforeChange(noteId);
+      const currentBody = recordBody(this.#liveDocument(noteId, "note"));
+      const isUnchangedSince = documentAfter !== null && (versionIdAfter === null ? isEmptyBody(currentBody) : isSameBody(currentBody, recordBody(documentAfter)));
+      if (documentBefore === null || !isUnchangedSince) {
+        return false;
+      }
+      replaceBodyWithCopyOf(currentBody, recordBody(documentBefore));
+      await this.captureVersionAfterChange(noteId, changedBy);
+      return true;
+    } finally {
+      documentBefore?.destroy();
+      documentAfter?.destroy();
+    }
+  }
+
   // テンプレートと同じ本文の、新しいメモを作る。テンプレートは変えない。
   // 題と本文のテンプレートの変数（@date など）は、渡された日時と、できあがるメモの題に置き換える。
   // 題は changes.title、無ければテンプレートの題の変数を置き換えたもの。題の中の @title は置き換えない（題そのものなので）。
   async createNoteFromTemplate({ templateId, timeValues, changes = {} }: TemplateNoteInput): Promise<LiveNote> {
-    const template = this.note(templateId);
-    if (!template) {
-      throw new RecordNotFoundError(templateId);
-    }
+    const template = this.#existingNote(templateId);
     const title = changes.title ?? replaceTemplateVariablesInText(template.content.title, timeValues);
     return this.#createNoteWithBodyOf(template.body, { pageAlignment: template.content.pageAlignment, ...changes, title }, { ...timeValues, title });
   }
 
   // メモを複製する。本文とノートブックを引き継ぎ、添付は同じものを指す。
   async duplicateNote(noteId: string, title: string): Promise<LiveNote> {
-    const source = this.note(noteId);
-    if (!source) {
-      throw new RecordNotFoundError(noteId);
-    }
+    const source = this.#existingNote(noteId);
     return this.#createNoteWithBodyOf(source.body, { title, notebookId: source.content.notebookId, isTemplate: false, pageAlignment: source.content.pageAlignment });
   }
 
   // ほかのメモを、このメモに結合する。相手のタイトルを見出しにして本文を末尾に足し、相手はゴミ箱に入れる。
   async mergeNoteInto(targetId: string, sourceId: string): Promise<void> {
-    const source = this.note(sourceId);
-    if (!source) {
-      throw new RecordNotFoundError(sourceId);
-    }
+    const source = this.#existingNote(sourceId);
     const targetBody = recordBody(this.#liveDocument(targetId, "note"));
     const heading = new Y.XmlElement("heading");
     heading.setAttribute("level", MERGED_NOTE_HEADING_LEVEL as never);
@@ -392,6 +505,20 @@ export class NoteRepository {
   // 定義を消す。メモに付けた値は記録に残るが、定義が無いので画面には出ない。
   async removeNotebookProperty(notebookId: string, propertyId: string): Promise<void> {
     this.#writeFields(this.#liveDocument(notebookId, "notebook"), { [PROPERTY_DEFINITION_FIELD_PREFIX + propertyId]: null });
+  }
+
+  // 選択肢の名前を変える。その値を入れたメモも、新しい名前に書き換える（書き換えないと、ボードのどの列にも出なくなる）。
+  async renamePropertyOption({ notebookId, propertyId, option, newName }: { notebookId: string; propertyId: string; option: string; newName: string }): Promise<void> {
+    const property = this.notebooks().find((notebook) => notebook.id === notebookId)?.content.properties.find(({ id }) => id === propertyId);
+    if (!property) {
+      throw new RecordNotFoundError(propertyId);
+    }
+    await this.saveNotebookProperty(notebookId, { ...property, options: property.options.map((candidate) => (candidate === option ? newName : candidate)) });
+    for (const note of this.notes()) {
+      if (note.content.notebookId === notebookId && note.content.propertyValues[propertyId] === option) {
+        await this.setNotePropertyValue(note.id, propertyId, newName);
+      }
+    }
   }
 
   async setNotePropertyValue(noteId: string, propertyId: string, value: PropertyValue): Promise<void> {
@@ -584,6 +711,7 @@ export class NoteRepository {
       if (payload.kind === "removed") {
         await this.#deleteLocalBlobs(payload.attachmentIds);
         await this.#versionHistory.forget(id);
+        await this.#bulkChangeHistory.forgetNote(id);
       }
       await this.#putEntry({ id, sealed, remoteEtag, waitingForPush: false });
     });
@@ -620,6 +748,14 @@ export class NoteRepository {
   }
 
   // ── 内部 ──────────────────────────────────────────
+
+  #existingNote(noteId: string): LiveNote {
+    const note = this.note(noteId);
+    if (!note) {
+      throw new RecordNotFoundError(noteId);
+    }
+    return note;
+  }
 
   // 履歴に残すための、メモの今の手元の保存。まだ保存していない入力を先に保存し、それも含める。メモでなければ undefined。
   async #storedNoteEntry(noteId: string): Promise<LocalRecordEntry | undefined> {
@@ -787,6 +923,7 @@ export class NoteRepository {
         await this.#putEntry({ id, sealed, remoteEtag: current?.remoteEtag ?? null, waitingForPush: true });
         await this.#deleteLocalBlobs(attachmentIds);
         await this.#versionHistory.forget(id);
+        await this.#bulkChangeHistory.forgetNote(id);
       });
     } finally {
       this.#removalsBeingWritten.delete(id);

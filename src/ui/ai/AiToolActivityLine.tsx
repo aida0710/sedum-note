@@ -2,7 +2,8 @@
 // 対象のメモがあれば、押すとそのメモを開く。
 
 import {
-  FileDiff, FilePlus, FileText, FolderPen, FolderPlus, FolderX, List, ListChecks, type LucideIcon, Paperclip, PencilLine, Replace, RotateCcw, Search, Table, Trash2, Wrench,
+  AlarmClock, Bookmark, Copy, FileDiff, FileDown, FilePlus, FileText, FileUp, FolderPen, FolderPlus, FolderX, Hash, History, Link, List, ListChecks, type LucideIcon, Merge, Paperclip, PencilLine, Replace,
+  RotateCcw, Search, Table, Trash2, Wrench,
 } from "lucide-react";
 import { translate } from "../i18n/translate";
 import type { NoteToolPreview } from "../noteTools/noteTool";
@@ -17,6 +18,24 @@ const ICONS: Record<NoteToolPreview["kind"], LucideIcon> = {
   listTags: List,
   createNote: FilePlus,
   updateNote: PencilLine,
+  updateNotes: PencilLine,
+  duplicateNote: Copy,
+  createNoteFromTemplate: FilePlus,
+  mergeNotes: Merge,
+  listNoteLinks: Link,
+  readNoteLinks: Link,
+  listDueItems: AlarmClock,
+  listSavedSearches: List,
+  createSavedSearch: Bookmark,
+  deleteSavedSearch: Bookmark,
+  readNoteHistory: History,
+  restoreNoteVersion: RotateCcw,
+  listBulkChanges: History,
+  undoBulkChange: RotateCcw,
+  exportNotes: FileDown,
+  importNotes: FileUp,
+  renameTag: Hash,
+  checkTagRename: FileDiff,
   appendToNote: PencilLine,
   replaceNoteBody: PencilLine,
   checkBodyChange: FileDiff,
@@ -31,9 +50,15 @@ const ICONS: Record<NoteToolPreview["kind"], LucideIcon> = {
   updateAttachment: Paperclip,
   moveNoteToTrash: Trash2,
   restoreNoteFromTrash: RotateCcw,
+  moveNotesToTrash: Trash2,
+  restoreNotesFromTrash: RotateCcw,
   deleteNotePermanently: Trash2,
   createNotebook: FolderPlus,
   renameNotebook: FolderPen,
+  updateNotebook: FolderPen,
+  addNotebookProperty: FolderPen,
+  changeNotebookProperty: FolderPen,
+  deleteNotebookProperty: FolderPen,
   deleteNotebook: FolderX,
 };
 

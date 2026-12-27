@@ -175,7 +175,16 @@ export function bodyLinkedNoteIds(body: Y.XmlFragment): string[] {
 // # の直後に空白を置かないものだけを拾う。
 // # の前は、文字・数字・_ でなければよい（「本文。#小説」のように、句読点やかっこのすぐ後ろのタグも拾う）。
 // URL の中の #（「…/#top」「…page#top」）と、文字参照（&#123;）、続けた ## は拾わない。
-const HASHTAG_PATTERN = /(?<![\p{L}\p{N}_/&#])#([\p{L}\p{N}_\-/]+)/gu;
+const TAG_CHARACTER = "[\\p{L}\\p{N}_\\-/]";
+const HASHTAG_START = "(?<![\\p{L}\\p{N}_/&#])#";
+const HASHTAG_PATTERN = new RegExp(`${HASHTAG_START}(${TAG_CHARACTER}+)`, "gu");
+const TAG_NAME_PATTERN = new RegExp(`^${TAG_CHARACTER}+$`, "u");
+
+// タグの名前（# を除いたもの）として読める文字か。
+export const isTagName = (text: string): boolean => TAG_NAME_PATTERN.test(text);
+
+// 本文の中の、そのタグだけに当たる正規表現の元の文字（#work は #workshop に当たらない）。tag は isTagName に当てはまる名前。
+export const hashtagPatternOf = (tag: string): string => `${HASHTAG_START}${tag}(?!${TAG_CHARACTER})`;
 
 export function plainTextHashtags(text: string): string[] {
   const tags = new Set<string>();

@@ -3,7 +3,7 @@
 // 書き出したものは暗号化されない（呼び出す画面が、書き出す前にそのことを確かめる）。
 
 import { zipSync, type Zippable } from "fflate";
-import type { LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
+import type { AttachmentReference, LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import type { ReportProgress } from "../../core/progress/taskProgress";
 import { withFrontMatter } from "./frontMatter";
@@ -17,7 +17,8 @@ const ATTACHMENTS_DIRECTORY = "attachments";
 // 添付（写真など）は既に圧縮されていることが多いので、zip では圧縮せずに入れる。
 const STORED_WITHOUT_COMPRESSION = { level: 0 } as const;
 
-export type NoteFileFormat = "markdown" | "html" | "text";
+export const NOTE_FILE_FORMATS = ["markdown", "html", "text"] as const;
+export type NoteFileFormat = (typeof NOTE_FILE_FORMATS)[number];
 
 type NoteFileWriter = {
   extension: string;
@@ -66,61 +67,82 @@ export type NoteFileExport = {
   missingAttachmentCount: number;
 };
 
-type ExportNotesInput = {
+type NoteFileLayoutInput = {
   repository: NoteRepository;
-  notes: LiveNote[];
   format: NoteFileFormat;
   // 書き出す HTML に書く言語（画面の言語）。
   language: string;
   // タイトルの無いメモのファイル名。
   untitledName: string;
+};
+
+export type LaidOutNoteFile = {
+  path: string;
+  text: string;
+  // このメモで初めて出てきた添付と、その置き場所。ほかのメモと同じ添付は、先に置いたものを指す。
+  attachments: Array<{ path: string; attachment: AttachmentReference }>;
+};
+
+// 書き出すファイルの置き場所と中身を、メモを 1 件ずつ渡して決める。同じ書き出しの中で、名前が重ならないようにする。
+export function createNoteFileLayout({ repository, format, language, untitledName }: NoteFileLayoutInput): (note: LiveNote) => LaidOutNoteFile {
+  const writer = NOTE_FILE_WRITERS[format];
+  const paths = new UniquePaths();
+  const notebooks = repository.notebooks();
+  const notebookDirectories = notebookDirectoryPaths(notebooks);
+  const attachmentPaths = new Map<string, string>();
+  const placeAttachment = (attachment: AttachmentReference) => {
+    const { baseName, extension } = splitExtension(safeFileName(attachment.fileName, attachment.id));
+    const path = paths.claim(ATTACHMENTS_DIRECTORY, baseName, extension);
+    attachmentPaths.set(attachment.id, path);
+    return { path, attachment };
+  };
+  return (note) => {
+    const directory = (note.content.notebookId !== null && notebookDirectories.get(note.content.notebookId)) || "";
+    const path = paths.claim(directory, safeFileName(note.content.title, untitledName), writer.extension);
+    const attachments = writer.includesAttachments ? note.content.attachments.flatMap((attachment) => (attachmentPaths.has(attachment.id) ? [] : [placeAttachment(attachment)])) : [];
+    const text = writer.fileText(note, {
+      language,
+      propertyValuesByName: propertyValuesByName(note, notebooks),
+      attachmentHref: ({ id }) => encodeMarkdownPath(relativePath(path, attachmentPaths.get(id) ?? ATTACHMENTS_DIRECTORY)),
+      noteTitle: (noteId) => repository.note(noteId)?.content.title ?? null,
+    });
+    return { path, text, attachments };
+  };
+}
+
+type ExportNotesInput = NoteFileLayoutInput & {
+  notes: LiveNote[];
   // zip にするときのファイル名（拡張子なし）。
   archiveName: string;
   // 書き出したメモの数を渡す。
   reportProgress?: ReportProgress;
 };
 
-export async function exportNotesAsFiles({ repository, notes, format, language, untitledName, archiveName, reportProgress }: ExportNotesInput): Promise<NoteFileExport> {
-  const writer = NOTE_FILE_WRITERS[format];
-  const paths = new UniquePaths();
-  const notebooks = repository.notebooks();
-  const notebookDirectories = notebookDirectoryPaths(notebooks);
-  const attachmentPaths = new Map<string, string>();
+export async function exportNotesAsFiles({ notes, archiveName, reportProgress, ...layoutInput }: ExportNotesInput): Promise<NoteFileExport> {
+  const layOut = createNoteFileLayout(layoutInput);
   const files: Zippable = {};
   const textEncoder = new TextEncoder();
   let missingAttachmentCount = 0;
 
   for (const [index, note] of notes.entries()) {
     reportProgress?.({ done: index, total: notes.length });
-    const directory = (note.content.notebookId !== null && notebookDirectories.get(note.content.notebookId)) || "";
-    const notePath = paths.claim(directory, safeFileName(note.content.title, untitledName), writer.extension);
-    for (const attachment of writer.includesAttachments ? note.content.attachments : []) {
-      if (attachmentPaths.has(attachment.id)) {
-        continue;
-      }
-      const { baseName, extension } = splitExtension(safeFileName(attachment.fileName, attachment.id));
-      const attachmentPath = paths.claim(ATTACHMENTS_DIRECTORY, baseName, extension);
-      attachmentPaths.set(attachment.id, attachmentPath);
-      const bytes = await repository.readAttachment(attachment.id).catch(() => null);
+    const { path, text, attachments } = layOut(note);
+    for (const { path: attachmentPath, attachment } of attachments) {
+      const bytes = await layoutInput.repository.readAttachment(attachment.id).catch(() => null);
       if (bytes === null) {
         missingAttachmentCount += 1;
       } else {
         files[attachmentPath] = [bytes, STORED_WITHOUT_COMPRESSION];
       }
     }
-    files[notePath] = textEncoder.encode(writer.fileText(note, {
-      language,
-      propertyValuesByName: propertyValuesByName(note, notebooks),
-      attachmentHref: ({ id }) => encodeMarkdownPath(relativePath(notePath, attachmentPaths.get(id) ?? ATTACHMENTS_DIRECTORY)),
-      noteTitle: (noteId) => repository.note(noteId)?.content.title ?? null,
-    }));
+    files[path] = textEncoder.encode(text);
   }
 
   reportProgress?.({ done: notes.length, total: notes.length });
   const filePaths = Object.keys(files);
   const onlyPath = filePaths.length === 1 ? filePaths[0] : undefined;
   if (onlyPath !== undefined) {
-    return { suggestedName: onlyPath, mimeType: writer.mimeType, bytes: files[onlyPath] as Uint8Array, noteCount: notes.length, missingAttachmentCount };
+    return { suggestedName: onlyPath, mimeType: NOTE_FILE_WRITERS[layoutInput.format].mimeType, bytes: files[onlyPath] as Uint8Array, noteCount: notes.length, missingAttachmentCount };
   }
   return { suggestedName: `${archiveName}.zip`, mimeType: "application/zip", bytes: zipSync(files), noteCount: notes.length, missingAttachmentCount };
 }

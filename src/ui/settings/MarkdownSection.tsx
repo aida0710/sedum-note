@@ -15,7 +15,7 @@ export function MarkdownSection({ repository }: { repository: NoteRepository }) 
   const [importedCount, setImportedCount] = useState<number | null>(null);
   const importFiles = useAsyncAction(async (files: File[], { reportProgress }) => {
     setImportedCount(null);
-    setImportedCount((await importMarkdownNotes(repository, await readImportSources(files), reportProgress)).noteCount);
+    setImportedCount((await importMarkdownNotes(repository, await readImportSources(files), reportProgress)).noteIds.length);
   });
   const exportNotes = useNoteFileExport(repository);
   const dialogs = useDialogs();

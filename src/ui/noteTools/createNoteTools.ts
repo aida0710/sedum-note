@@ -4,6 +4,15 @@ import type { VersionChangedBy } from "../../core/local/localStore";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { withCheckedArguments } from "./argumentValidation";
 import { attachmentTools } from "./attachmentTools";
+import { createBulkTextReplacer } from "./bulkTextReplacement";
+import { bulkUndoTools } from "./bulkUndoTools";
+import { dueItemTool } from "./dueItemTool";
+import { notebookTools } from "./notebookTools";
+import { noteFileTools } from "./noteFileTools";
+import { noteHistoryTools } from "./noteHistoryTools";
+import { noteLinkTool } from "./noteLinkTool";
+import { savedSearchTools } from "./savedSearchTools";
+import { tagRenameTool } from "./tagRenameTool";
 import { noteChangeTools, permanentDeleteTool } from "./noteChangeTools";
 import type { NoteTool } from "./noteTool";
 import { createNoteToolContext } from "./noteToolContext";
@@ -20,24 +29,33 @@ export type NoteToolOptions = {
   includesPermanentDelete: boolean;
   // ツールを使うもの。本文を変える前に残す履歴に、誰が変えたかとして書く。
   changedBy: Extract<VersionChangedBy, "ai" | "mcp">;
-  // ファイルの中身をそのまま渡せる相手か（attachmentTools.ts）。
+  // ファイルの中身をそのまま渡せる相手か（attachmentTools.ts）。渡せなければ、メモの書き出しと取り込み（noteFileTools.ts）も出さない。
   passesFileContents: boolean;
 };
 
 export function createNoteTools(repository: NoteRepository, options: NoteToolOptions): NoteTool[] {
   const context = createNoteToolContext(repository);
   const editNoteBody = createNoteBodyEditor(context, options.changedBy);
+  const replaceTextInBulk = createBulkTextReplacer(context, options.changedBy);
   const tools = [
     ...noteReadTools(context),
     noteBlocksReadTool(context),
-    ...noteChangeTools(context),
+    noteLinkTool(context),
+    dueItemTool(context),
+    ...savedSearchTools(context),
+    ...noteChangeTools(context, options.changedBy),
+    ...notebookTools(context),
     ...noteBodyTools(context, editNoteBody, options.changedBy),
     noteBlocksEditTool(context, editNoteBody),
     taskCheckTool(context, editNoteBody),
     tableReadTool(context),
     tableEditTool(context, editNoteBody),
     ...attachmentTools(context, editNoteBody, options),
-    textReplacementTool(context, options.changedBy),
+    textReplacementTool(context, replaceTextInBulk),
+    tagRenameTool(context, replaceTextInBulk),
+    ...noteHistoryTools(context),
+    ...bulkUndoTools(context, options.changedBy),
+    ...(options.passesFileContents ? noteFileTools(context) : []),
     ...(options.includesPermanentDelete ? [permanentDeleteTool(context)] : []),
   ];
   return tools.map(withCheckedArguments);

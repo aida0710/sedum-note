@@ -6,16 +6,53 @@ import { useState } from "react";
 import { translate } from "../i18n/translate";
 import { BodyChangeDiff } from "./BodyChangeDiff";
 import type { AiApprovalItem } from "./aiToolCalls";
-import { toolCallDescription, updatedFieldText } from "./aiToolActivityText";
+import { notebookFieldText, toolCallDescription, updatedFieldText } from "./aiToolActivityText";
 import type { PendingAiApproval } from "./useAiChatTurn";
+import type { DatabaseLayout } from "../../core/notes/databaseView";
+import type { ShownFieldChange } from "../noteTools/noteFieldArguments";
+import type { ShownNotebookChange } from "../noteTools/notebookTools";
+import { formatDueTime } from "../shared/formatTime";
 import { ICON_SIZE } from "../shared/iconSizes";
+import type { NotebookColorName } from "../shared/notebookAppearance";
 
-// ピンとブックマークの前と後は "yes" / "no" で届く（noteTools/noteChangeTools.ts）。
-function changedValueText(field: string, value: string): string {
-  if (field === "pinned" || field === "bookmarked") {
+const YES_NO_FIELDS: ReadonlyArray<ShownFieldChange["field"]> = ["pinned", "bookmarked", "template"];
+
+// 真偽値の前と後は "yes" / "no" で届く（noteTools/noteFieldArguments.ts）。
+function changedValueText({ field }: ShownFieldChange, value: string): string {
+  if (YES_NO_FIELDS.includes(field)) {
     return translate(value === "yes" ? "ai.approval.on" : "ai.approval.off");
   }
-  return value === "" ? translate("ai.approval.none") : value;
+  if (value === "") {
+    return translate("ai.approval.none");
+  }
+  return field === "dueAt" ? formatDueTime(value) : value;
+}
+
+const fieldChangeText = (change: ShownFieldChange): string =>
+  translate("ai.approval.change", { field: updatedFieldText(change), before: changedValueText(change, change.before), after: changedValueText(change, change.after) });
+
+function notebookValueText({ field }: ShownNotebookChange, value: string): string {
+  if (value === "") {
+    return translate("ai.approval.none");
+  }
+  switch (field) {
+    case "color":
+      return translate(`notebook.color.${value as NotebookColorName}`);
+    case "view":
+      return translate(`database.layout.${value as DatabaseLayout}`);
+    default:
+      return value;
+  }
+}
+
+function ChangeList({ lines }: { lines: string[] }) {
+  return <ul className="ai-approval-changes">{lines.map((line, index) => <li key={index}>{line}</li>)}</ul>;
+}
+
+function TargetNotes({ titles, noteCount }: { titles: string[]; noteCount: number }) {
+  const joinedTitles = titles.map((title) => title || translate("sidebar.untitled")).join(translate("ai.approval.listSeparator"));
+  const otherCount = noteCount - titles.length;
+  return <p className="hint">{otherCount > 0 ? translate("ai.approval.targetNotesMore", { titles: joinedTitles, count: otherCount }) : translate("ai.approval.targetNotes", { titles: joinedTitles })}</p>;
 }
 
 function ApprovalDetails({ item }: { item: AiApprovalItem }) {
@@ -27,18 +64,34 @@ function ApprovalDetails({ item }: { item: AiApprovalItem }) {
     case "createNote":
       return <p className="hint">{translate("ai.approval.createNote", { count: preview.characterCount, notebook: preview.notebookName })}</p>;
     case "updateNote":
-      return (
-        <ul className="ai-approval-changes">
-          {preview.changes.map((change) => (
-            <li key={change.field}>{translate("ai.approval.change", { field: updatedFieldText(change.field), before: changedValueText(change.field, change.before), after: changedValueText(change.field, change.after) })}</li>
-          ))}
-        </ul>
-      );
-    case "replaceTextInNotes": {
-      const titles = preview.titles.join(translate("ai.approval.listSeparator"));
-      const otherCount = preview.noteCount - preview.titles.length;
-      return <p className="hint">{otherCount > 0 ? translate("ai.approval.replaceTextInNotesMore", { titles, count: otherCount }) : translate("ai.approval.replaceTextInNotes", { titles })}</p>;
+      return <ChangeList lines={preview.changes.map(fieldChangeText)} />;
+    case "updateNotes": {
+      const otherCount = preview.noteCount - preview.updates.length;
+      const lines = preview.updates.map(({ title, changes }) => `${title || translate("sidebar.untitled")} — ${changes.map(fieldChangeText).join(translate("ai.approval.listSeparator"))}`);
+      return <ChangeList lines={otherCount > 0 ? [...lines, translate("ai.approval.moreNotes", { count: otherCount })] : lines} />;
     }
+    case "replaceTextInNotes":
+    case "renameTag":
+    case "restoreNotesFromTrash":
+      return <TargetNotes {...preview} />;
+    case "mergeNotes":
+    case "moveNotesToTrash":
+      return <><TargetNotes {...preview} /><p className="hint">{translate("ai.approval.trashNote")}</p></>;
+    case "undoBulkChange":
+      return <><TargetNotes {...preview} /><p className="hint">{translate("ai.approval.undoBulkChange")}</p></>;
+    case "updateNotebook":
+      return <ChangeList lines={preview.changes.map((change) => translate("ai.approval.change", { field: notebookFieldText(change.field), before: notebookValueText(change, change.before), after: notebookValueText(change, change.after) }))} />;
+    case "addNotebookProperty":
+    case "changeNotebookProperty": {
+      const type = translate(`property.type.${preview.type}`);
+      return (
+        <p className="hint">
+          {preview.type === "select" ? translate("ai.approval.propertyOptions", { type, options: preview.options.join(translate("ai.approval.listSeparator")) }) : translate("ai.approval.propertyType", { type })}
+        </p>
+      );
+    }
+    case "deleteNotebookProperty":
+      return <p className="hint">{translate("ai.approval.deleteNotebookProperty")}</p>;
     case "moveNoteToTrash":
       return <p className="hint">{translate("ai.approval.trashNote")}</p>;
     case "deleteNotebook":

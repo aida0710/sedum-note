@@ -45,4 +45,6 @@ export const NOTE_SERVER_INSTRUCTIONS =
   "Find notes with search_notes, read one with get_note (the body is Markdown). " +
   "To add text use append_to_note, and to change a part use edit_note_text; replace_note_body takes the whole new body and the bodyRevision that get_note returned. " +
   "Long notes can be read and edited block by block (get_note_blocks, edit_note_blocks), and tables cell by cell (get_table, edit_table). " +
-  "Notes go to the trash with move_note_to_trash and can be restored.";
+  "Titles, notebooks, due dates and property values change with update_note, or update_notes for many notes. " +
+  "Notes go to the trash with move_notes_to_trash and can be restored. " +
+  "Earlier versions of a note are in get_note_history, and undo_bulk_change undoes a call that changed many notes.";
