@@ -1,5 +1,4 @@
 // 添付した PDF を、メモの中で 1 ページずつ読むプレビュー。ページ送りと拡大ができる。
-// 読む部品（pdf.js）は大きいので、最初にプレビューを開くときにだけ読み込む。
 
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
@@ -7,20 +6,8 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { describeError } from "../i18n/describeError";
 import { translate } from "../i18n/translate";
 import { AttachmentReaderContext } from "./attachmentReader";
+import { loadPdfLibrary } from "./pdfLibrary";
 import { ICON_SIZE } from "../shared/iconSizes";
-
-type PdfLibrary = typeof import("pdfjs-dist");
-
-let loadingLibrary: Promise<PdfLibrary> | null = null;
-
-function loadPdfLibrary(): Promise<PdfLibrary> {
-  loadingLibrary ??= Promise.all([import("pdfjs-dist"), import("pdfjs-dist/build/pdf.worker.min.mjs?url")]).then(([library, worker]) => {
-    // ページを読む処理は、画面を止めないように別のスレッド（worker）で動く。アプリと一緒に配るファイルを使う。
-    library.GlobalWorkerOptions.workerSrc = worker.default;
-    return library;
-  });
-  return loadingLibrary;
-}
 
 // 拡大率の選択肢。1 は、ページの幅をプレビューの幅に合わせた大きさ。
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.5, 2, 3] as const;

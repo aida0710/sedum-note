@@ -4,6 +4,7 @@
 import { Extension } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { DEFAULT_SEARCH_OPTIONS, findSearchMatches, type SearchMatch, type SearchOptions } from "./searchMatches";
+import { replaceMatch, replaceMatches } from "./searchReplacement";
 import { isInsideZoom, REVEAL_POSITION_META } from "./zoom";
 import { collapsedPositionsHiding } from "./folding";
 import { revealPositionInBody } from "./bodyScroll";
@@ -46,12 +47,6 @@ declare module "@tiptap/core" {
       replaceAllSearchMatches: (replacement: string) => ReturnType;
     };
   }
-}
-
-// 空の文字に置き換えるときは、当たりを消す（insertText は空の文字を入れられない）。正規表現の $1 などは、当たりごとに展開する。
-function replaceMatch(transaction: Transaction, match: SearchMatch, replacement: string): Transaction {
-  const text = match.replacementFor(replacement);
-  return text === "" ? transaction.delete(match.from, match.to) : transaction.insertText(text, match.from, match.to);
 }
 
 // 当たりを見せる変更にする。当たりが折りたたみの中なら開き、ズームの外なら、ズームをやめさせる。
@@ -120,10 +115,9 @@ export const SearchHighlight = Extension.create({
         if (matches.length === 0) {
           return false;
         }
-        // 後ろから置き換える（前から置き換えると、後ろの当たりの位置がずれる）。
         if (dispatch) {
           startNewUndoStep(state);
-          dispatch([...matches].reverse().reduce((transaction, match) => replaceMatch(transaction, match, replacement), tr));
+          dispatch(replaceMatches(tr, matches, replacement));
         }
         return true;
       },

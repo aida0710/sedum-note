@@ -4,10 +4,11 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 // 写真の幅の、いちばん小さい値（px）。これより小さいと、何の写真か分からなくなる。
-const MIN_IMAGE_WIDTH = 80;
+export const MIN_IMAGE_WIDTH = 80;
 
 // 写真の配置。列の左に寄せる、中央に置く、右に寄せる。
-export type ImageAlignment = "left" | "center" | "right";
+export const IMAGE_ALIGNMENTS = ["left", "center", "right"] as const;
+export type ImageAlignment = (typeof IMAGE_ALIGNMENTS)[number];
 
 // 持ち手を右へ 1px 動かしたときに、写真の幅を何 px 変えるか。持ち手のある端が、指に付いてくる値にする。
 //   center: 写真は中央に置くので、右の端を指に合わせるには、動かした分の 2 倍だけ幅を変える。
