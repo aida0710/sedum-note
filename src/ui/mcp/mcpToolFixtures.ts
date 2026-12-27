@@ -2,10 +2,12 @@
 
 import "fake-indexeddb/auto";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
+import { expect } from "vitest";
 import type * as Y from "yjs";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { documentSchema } from "../editor/documentSchema";
+import { problemsOf } from "../noteTools/argumentValidation";
 import { createMcpNoteTools } from "./mcpNoteTools";
 
 type RunTool = (name: string, toolArguments?: Record<string, unknown>) => Promise<any>;
@@ -18,7 +20,12 @@ export async function toolsOver(allowPermanentDelete = false): Promise<{ reposit
     if (!tool) {
       throw new Error(`no tool ${name}`);
     }
-    return tool.run(toolArguments);
+    const result = await tool.run(toolArguments);
+    // クライアントが結果を確かめて断らないよう、ツールが名乗っている結果の形（outputSchema）に、いつも照らす。
+    if (tool.outputSchema) {
+      expect(problemsOf(result, tool.outputSchema, ""), `${name} の結果`).toEqual([]);
+    }
+    return result;
   };
   return { repository, run };
 }

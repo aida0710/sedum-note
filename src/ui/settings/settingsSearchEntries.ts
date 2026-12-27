@@ -59,6 +59,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   { label: "settings.shortcuts", page: "shortcuts" },
   { label: "settings.mcp", page: "ai", onlyIn: "desktopApp" },
   { label: "mcp.enable", page: "ai", onlyIn: "desktopApp" },
+  { label: "mcp.port", page: "ai", onlyIn: "desktopApp" },
   { label: "mcp.allowPermanentDelete", page: "ai", onlyIn: "desktopApp" },
   { label: "settings.ai", page: "ai" },
   { label: "ai.enable", page: "ai" },

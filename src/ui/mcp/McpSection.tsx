@@ -1,12 +1,13 @@
 // 設定の画面の MCP の欄（AI のクライアントからメモを操作する窓口）。PC 版にだけ同梱する。
 
 import { useState } from "react";
-import { type McpSettings, newMcpToken } from "../../core/vault/mcpSettings";
+import { MCP_PORT_RANGE, type McpSettings, newMcpToken } from "../../core/vault/mcpSettings";
 import { translate } from "../i18n/translate";
 import type { McpGatewayControl } from "./useMcpGateway";
-import { MCP_ENDPOINT_URL } from "../platform/mcpGateway";
+import { mcpEndpointUrl } from "../platform/mcpGateway";
 import { useDialogs } from "../shared/DialogProvider";
 import { useAsyncAction } from "../shared/useAsyncAction";
+import { SettingNumberRow } from "../settings/SettingNumberRow";
 import { SettingCheckboxRow } from "../settings/SettingRow";
 
 export function McpSection({ gateway }: { gateway: McpGatewayControl }) {
@@ -38,7 +39,7 @@ export function McpSection({ gateway }: { gateway: McpGatewayControl }) {
         <>
           <div className="field">
             <label>{translate("mcp.connection")}</label>
-            <pre>{`${MCP_ENDPOINT_URL}\n${authorizationHeader}`}</pre>
+            <pre>{`${mcpEndpointUrl(settings.port)}\n${authorizationHeader}`}</pre>
             <span className="hint">{translate("mcp.connectionHint")}</span>
           </div>
           <div className="settings-actions">
@@ -48,6 +49,8 @@ export function McpSection({ gateway }: { gateway: McpGatewayControl }) {
             <button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(settings.token)}>{translate("mcp.copyToken")}</button>
             <button type="button" className="danger-button" onClick={() => void renewToken()}>{translate("mcp.renewToken")}</button>
           </div>
+          <SettingNumberRow controlId="mcp-port" label={translate("mcp.port")} hint={translate("mcp.portHint")}
+            value={settings.port} range={MCP_PORT_RANGE} invalidMessage={translate("mcp.portInvalid", MCP_PORT_RANGE)} onSave={(port) => change({ port })} />
           <SettingCheckboxRow controlId="mcp-allow-permanent-delete" label={translate("mcp.allowPermanentDelete")} hint={translate("mcp.allowPermanentDeleteHint")}
             checked={settings.allowPermanentDelete} onChange={(allowPermanentDelete) => change({ allowPermanentDelete })} />
         </>

@@ -9,6 +9,7 @@ import { McpToolError, McpToolMedia, type McpTool } from "../../core/mcp/mcpServ
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { createNoteTools } from "../noteTools/createNoteTools";
 import { type NoteTool, NoteToolError, NoteToolMedia } from "../noteTools/noteTool";
+import { MCP_TOOL_OUTPUT_SCHEMAS } from "./mcpToolOutputSchemas";
 
 export type McpNoteToolOptions = {
   // 完全な削除（元に戻せない）のツールを出すか（MCP の設定の「完全な削除を許す」）。
@@ -21,6 +22,7 @@ function mcpToolOf(tool: NoteTool): McpTool {
     title: tool.title,
     description: tool.description,
     inputSchema: tool.inputSchema,
+    outputSchema: MCP_TOOL_OUTPUT_SCHEMAS[tool.name],
     readOnly: tool.category === "read",
     destructive: tool.destructiveHint,
     run: async (toolArguments) => {

@@ -31,7 +31,7 @@ import { drawingFromCodeBlock } from "../editor/drawingNode";
 import { noteQueryFromCodeBlock } from "../editor/noteQueryNode";
 import { ImportedFootnoteDefinition, withFootnoteNumbers, withImportedFootnoteTexts } from "../editor/footnoteNode";
 
-const NOTE_LINK_HREF_PREFIX = "sedum-note://note/";
+export const NOTE_LINK_HREF_PREFIX = "sedum-note://note/";
 // メモへのリンクの中で、メモの ID とブロックの ID を分ける字。
 const BLOCK_ID_SEPARATOR = "#";
 // Markdown の画像を読んだ直後の仮のノード。添付にするかリンクにするかを決めて、本文に入る前に置き換える。
