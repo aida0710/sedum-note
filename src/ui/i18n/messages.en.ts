@@ -959,6 +959,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "ai.tool.field.bookmarked": "bookmark",
   "ai.tool.appendToNote": "Add {count} characters to the end of “{title}”",
   "ai.tool.replaceNoteBody": "Edit the body of “{title}”",
+  "ai.tool.checkBodyChange": "Check a proposed change to the body of “{title}”",
   "ai.tool.moveNoteToTrash": "Move “{title}” to the trash",
   "ai.tool.restoreNoteFromTrash": "Restore “{title}” from the trash",
   "ai.tool.deleteNotePermanently": "Delete “{title}” permanently",

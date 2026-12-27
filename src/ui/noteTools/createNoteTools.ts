@@ -2,6 +2,7 @@
 
 import type { VersionChangedBy } from "../../core/local/localStore";
 import type { NoteRepository } from "../../core/notes/noteRepository";
+import { withCheckedArguments } from "./argumentValidation";
 import { noteChangeTools, permanentDeleteTool } from "./noteChangeTools";
 import type { NoteTool } from "./noteTool";
 import { createNoteToolContext } from "./noteToolContext";
@@ -16,5 +17,6 @@ export type NoteToolOptions = {
 
 export function createNoteTools(repository: NoteRepository, options: NoteToolOptions): NoteTool[] {
   const context = createNoteToolContext(repository);
-  return [...noteReadTools(context), ...noteChangeTools(context, options.changedBy), ...(options.includesPermanentDelete ? [permanentDeleteTool(context)] : [])];
+  const tools = [...noteReadTools(context), ...noteChangeTools(context, options.changedBy), ...(options.includesPermanentDelete ? [permanentDeleteTool(context)] : [])];
+  return tools.map(withCheckedArguments);
 }

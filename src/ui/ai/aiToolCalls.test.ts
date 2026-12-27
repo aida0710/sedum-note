@@ -4,7 +4,8 @@ import { appendParagraph } from "../../core/notes/bodyFixtures";
 import { bodyPlainText } from "../../core/notes/bodyText";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { type AiToolPermissions, DEFAULT_AI_TOOL_PERMISSIONS } from "../../core/vault/aiSettings";
-import { AiKnownNoteBodies, createChatNoteTools } from "./aiChatNoteTools";
+import { createChatNoteTools } from "./aiChatNoteTools";
+import { bodyRevisionOf } from "../noteTools/bodyRevision";
 import { type AiApprovalItem, type AiToolActivity, createToolCallRunner, type RequestApproval } from "./aiToolCalls";
 import type { AiToolCall } from "./aiTranscript";
 
@@ -18,11 +19,10 @@ type RunnerSetup = { permissions?: Partial<AiToolPermissions>; approve?: Request
 
 async function runnerOver({ permissions = {}, approve = async () => new Set() }: RunnerSetup = {}) {
   const { repository } = await newTestRepository();
-  const knownBodies = new AiKnownNoteBodies();
   const activities: AiToolActivity[] = [];
   const approvals: AiApprovalItem[][] = [];
   const runToolCalls = createToolCallRunner({
-    tools: createChatNoteTools(repository, knownBodies),
+    tools: createChatNoteTools(repository),
     permissions: () => ({ ...DEFAULT_AI_TOOL_PERMISSIONS, ...permissions }),
     requestApproval: (items, signal) => {
       approvals.push(items);
@@ -31,7 +31,7 @@ async function runnerOver({ permissions = {}, approve = async () => new Set() }:
     onActivity: (activity) => activities.push(activity),
   });
   const lastStatusOf = (toolCallId: string) => activities.filter((activity) => activity.toolCallId === toolCallId).at(-1)?.status;
-  return { repository, knownBodies, runToolCalls, activities, approvals, lastStatusOf };
+  return { repository, runToolCalls, activities, approvals, lastStatusOf };
 }
 
 const approveAll: RequestApproval = async (items) => new Set(items.map((item) => item.toolCallId));
@@ -97,9 +97,8 @@ describe("1 つの答えのツールの呼び出し", () => {
     });
     const note = await repository.createNote({ title: "メモ" });
     appendParagraph(note.body, "元の文");
-    await runToolCalls([toolCall("get_note", { noteId: note.id })], new AbortController().signal);
     editWhileWaiting = () => appendParagraph(note.body, "利用者が足した文");
-    const replace = toolCall("replace_note_body", { noteId: note.id, markdown: "AI の文\n" });
+    const replace = toolCall("replace_note_body", { noteId: note.id, markdown: "AI の文\n", bodyRevision: bodyRevisionOf(note.body) });
     const [result] = await runToolCalls([replace], new AbortController().signal);
     expect(result).toMatchObject({ isError: true });
     expect(lastStatusOf(replace.id)).toBe("stale");
@@ -107,27 +106,19 @@ describe("1 つの答えのツールの呼び出し", () => {
   });
 });
 
-describe("チャットだけの、本文の差し替えの決まり", () => {
-  it("AI が本文の全体を読んでいないメモと、読んだあとで変わったメモの差し替えは断る。読み直せば差し替えられる", async () => {
-    const { repository, runToolCalls } = await runnerOver({ permissions: { edit: "allow" } });
+describe("チャットだけの、本文の読み方の決まり", () => {
+  it("本文の差し替えを試すだけの呼び出しは、変えるのを毎回聞く設定でも、聞かずに動かす", async () => {
+    const { repository, runToolCalls, approvals } = await runnerOver();
     const note = await repository.createNote({ title: "メモ" });
     appendParagraph(note.body, "元の文");
-    const signal = new AbortController().signal;
-    const replace = () => runToolCalls([toolCall("replace_note_body", { noteId: note.id, markdown: "AI の文\n" })], signal);
-
-    expect((await replace())[0]!.content).toContain("read the whole note with get_note");
-    await runToolCalls([toolCall("get_note", { noteId: note.id })], signal);
-    appendParagraph(note.body, "利用者が足した文");
-    expect((await replace())[0]!.content).toContain("changed after you last read it");
-    await runToolCalls([toolCall("get_note", { noteId: note.id })], signal);
-    expect((await replace())[0]!.isError).toBe(false);
-    expect(bodyPlainText(note.body)).toBe("AI の文");
-    // 自分で書いたあとは、読み直さずに続けて直せる。
-    expect((await runToolCalls([toolCall("replace_note_body", { noteId: note.id, markdown: "AI の文をさらに直した\n" })], signal))[0]!.isError).toBe(false);
+    const [result] = await runToolCalls([toolCall("replace_note_body", { noteId: note.id, markdown: "AI の文\n", bodyRevision: bodyRevisionOf(note.body), dryRun: true })], new AbortController().signal);
+    expect(parsed(result!.content)).toMatchObject({ dryRun: true, changed: true, changes: [{ before: "元の文", after: "AI の文" }] });
+    expect(approvals).toEqual([]);
+    expect(bodyPlainText(note.body)).toBe("元の文");
   });
 
-  it("長いメモは一部ずつ返し、一部しか読んでいないメモの差し替えは断る", async () => {
-    const { repository, runToolCalls } = await runnerOver({ permissions: { edit: "allow" } });
+  it("長いメモは一部ずつ返し、一部だけを返すときは、差し替えに要る本文の版を付けない", async () => {
+    const { repository, runToolCalls } = await runnerOver();
     const note = await repository.createNote({ title: "長いメモ" });
     appendParagraph(note.body, "あ".repeat(40_000));
     const signal = new AbortController().signal;
@@ -136,7 +127,6 @@ describe("チャットだけの、本文の差し替えの決まり", () => {
     expect(parsed(first!.content).totalCharacters).toBeGreaterThan(40_000);
     const [rest] = await runToolCalls([toolCall("get_note", { noteId: note.id, offset: 30_000 })], signal);
     expect(parsed(rest!.content)).toMatchObject({ truncated: false, offset: 30_000 });
-    const [replaced] = await runToolCalls([toolCall("replace_note_body", { noteId: note.id, markdown: "短く\n" })], signal);
-    expect(replaced!.content).toContain("read the whole note with get_note");
+    expect([first, rest].map((part) => "bodyRevision" in parsed(part!.content))).toEqual([false, false]);
   });
 });

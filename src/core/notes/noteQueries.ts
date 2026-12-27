@@ -72,7 +72,7 @@ function belongsToView(summary: NoteSummary, view: NoteView): boolean {
 export const NOTE_SORT_ORDERS = ["updatedAt", "updatedAtOldestFirst", "createdAt", "createdAtOldestFirst", "title", "titleDescending"] as const;
 export type NoteSortOrder = (typeof NOTE_SORT_ORDERS)[number];
 
-function compareBySortOrder(left: LiveNote, right: LiveNote, sortOrder: NoteSortOrder): number {
+export function compareNotes(left: LiveNote, right: LiveNote, sortOrder: NoteSortOrder): number {
   switch (sortOrder) {
     case "updatedAt":
       return right.updatedAt.localeCompare(left.updatedAt);
@@ -113,12 +113,11 @@ export function notebookNamesLookup(notebooks: LiveNotebook[]): (notebookId: str
     .filter((name) => name !== undefined);
 }
 
-// ピン留めを先に、残りは選んだ並び順で返す。
 // 検索で比べる形。変わっていないメモの NoteSummary はスナップショットをまたいで同じ入れ物なので、同じ形を返し、
 // 検索の側で覚えている、そろえた本文を使い回せるようにする。
 const searchableNoteOfSummary = new WeakMap<NoteSummary, SearchableNote>();
 
-function searchableNoteOf(summary: NoteSummary): SearchableNote {
+export function searchableNoteOf(summary: NoteSummary): SearchableNote {
   let searchable = searchableNoteOfSummary.get(summary);
   if (searchable === undefined) {
     searchable = { title: summary.note.content.title, plainText: summary.plainText, tags: summary.tags, notebookId: summary.note.content.notebookId };
@@ -127,6 +126,7 @@ function searchableNoteOf(summary: NoteSummary): SearchableNote {
   return searchable;
 }
 
+// ピン留めを先に、残りは選んだ並び順で返す。
 export function selectNotes(summaries: NoteSummary[], { view, searchText = "", sortOrder = "updatedAt", notebookNamesOf = () => [] }: NoteSelection): NoteSummary[] {
   const query = parseNoteSearchQuery(searchText);
   return summaries
@@ -135,7 +135,7 @@ export function selectNotes(summaries: NoteSummary[], { view, searchText = "", s
       if (left.note.content.pinned !== right.note.content.pinned) {
         return left.note.content.pinned ? -1 : 1;
       }
-      return compareBySortOrder(left.note, right.note, sortOrder);
+      return compareNotes(left.note, right.note, sortOrder);
     });
 }
 

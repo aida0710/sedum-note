@@ -90,7 +90,7 @@ try {
   expect(found.notes.some((note) => note.noteId === created.noteId), "a note created through MCP is found by search");
   await app.waitForXPath("//button[contains(., 'MCP から作ったメモ')]", 15_000);
   console.log("ok: the created note appears in the app window");
-  await callTool("replace_note_body", { noteId: created.noteId, markdown: "書き換えた本文" });
+  await callTool("replace_note_body", { noteId: created.noteId, markdown: "書き換えた本文", bodyRevision: created.bodyRevision });
   await callTool("append_to_note", { noteId: created.noteId, markdown: "- 追記した行" });
   const read = await callTool("get_note", { noteId: created.noteId });
   expect(read.markdown.includes("書き換えた本文") && read.markdown.includes("- 追記した行"), "the body can be replaced, appended to and read back");

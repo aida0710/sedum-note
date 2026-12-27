@@ -181,6 +181,16 @@ describe("Markdown の書き出し", () => {
 });
 
 describe("段組みの Markdown での書き出し", () => {
+  it("箇条書き・番号・見出し・区切り線の印に見える字で始まる段落は、書き出して取り込んでも段落のまま残る", async () => {
+    const lines = ["1. 番号ではない", "2)", "- 箇条書きではない", "+", "## 見出しではない", "---", "===", "1.5 倍", "-5 度", "#タグ"];
+    const body = new Y.Doc().getXmlFragment("body");
+    prosemirrorJSONToYXmlFragment(documentSchema(), { type: "doc", content: lines.map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] })) }, body);
+    const markdown = bodyToMarkdown(body, exportContext);
+    expect(markdown.split("\n\n").slice(-3)).toEqual(["1.5 倍", "-5 度", "#タグ"]);
+    const reopened = await bodyFromMarkdown(markdown, importContext({}));
+    expect(reopened.toArray().map((block) => [(block as Y.XmlElement).nodeName, bodyPlainText(block as Y.XmlElement)])).toEqual(lines.map((line) => ["paragraph", line]));
+  });
+
   it("段組みは、左の段から順に上から並べて書き出す", () => {
     const body = new Y.Doc().getXmlFragment("body");
     const column = (text: string) => ({ type: "column", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });

@@ -5,11 +5,11 @@ import {
 import type { AiToolActivity } from "./aiToolCalls";
 
 // 試験のメモ: ID が a のメモだけがある。
-const readTripNote: ReadNoteForAi = (noteId) => (noteId === "a" ? { title: "旅行の計画", markdown: "- 8 月 3 日に出発" } : null);
+const readTripNote: ReadNoteForAi = (noteId) => (noteId === "a" ? { title: "旅行の計画", markdown: "- 8 月 3 日に出発", bodyRevision: "0a1b" } : null);
 const userMessage = (text: string, extra: Partial<Extract<AiChatMessage, { role: "user" }>> = {}): Extract<AiChatMessage, { role: "user" }> => ({ role: "user", text, attachments: [], ...extra });
 
 describe("AI へ渡す発言", () => {
-  it("添えたメモの本文は、送るときの今の中身を読み、ID を添える。消えたメモは、消えたことを伝える", () => {
+  it("添えたメモの本文は、送るときの今の中身を読み、ID と本文の版を添える。消えたメモは、消えたことを伝える", () => {
     expect(userMessageContent(userMessage("これは？", { attachments: [{ kind: "note", noteId: "gone", title: "消したメモ" }] }), readTripNote)).toBe(
       '<note id="gone" title="消したメモ" deleted="true">\nThis note has been deleted since it was attached.\n</note>\n\nこれは？',
     );
@@ -20,7 +20,7 @@ describe("AI へ渡す発言", () => {
       attachments: [{ kind: "note", noteId: "a", title: "旅行の計画", isOpenNote: true }, { kind: "selection", noteTitle: "旅行の計画", text: "8 月 3 日" }],
     });
     expect(userMessageContent(message, readTripNote)).toBe(
-      '<note id="a" title="旅行の計画" open="true">\n- 8 月 3 日に出発\n</note>\n\n<selection note="旅行の計画">\n8 月 3 日\n</selection>\n\n出発はいつ？',
+      '<note id="a" title="旅行の計画" bodyRevision="0a1b" open="true">\n- 8 月 3 日に出発\n</note>\n\n<selection note="旅行の計画">\n8 月 3 日\n</selection>\n\n出発はいつ？',
     );
   });
 
@@ -30,7 +30,7 @@ describe("AI へ渡す発言", () => {
 
   it("題の中の引用符で、まとまりの印が壊れない", () => {
     const message = userMessage("直して", { attachments: [{ kind: "note", noteId: "a", title: '"仮" の題' }] });
-    expect(userMessageContent(message, () => ({ title: '"仮" の題', markdown: "本文" }))).toContain(`title="'仮' の題"`);
+    expect(userMessageContent(message, () => ({ title: '"仮" の題', markdown: "本文", bodyRevision: "0a1b" }))).toContain(`title="'仮' の題"`);
   });
 
   it("作り直す会話は、答えの文の部分だけを使い、ツールの様子は入れない", () => {

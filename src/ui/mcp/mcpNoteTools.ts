@@ -41,5 +41,5 @@ export function createMcpNoteTools(repository: NoteRepository, options: McpNoteT
 export const NOTE_SERVER_INSTRUCTIONS =
   "Sedum Note: the user's end-to-end encrypted notes, available while the app is unlocked. " +
   "Find notes with search_notes, read one with get_note (the body is Markdown). " +
-  "To add text use append_to_note; replace_note_body rewrites the whole body. " +
+  "To add text use append_to_note; replace_note_body takes the whole new body and the bodyRevision that get_note returned. " +
   "Notes go to the trash with move_note_to_trash and can be restored.";

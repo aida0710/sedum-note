@@ -52,6 +52,8 @@ export function toolCallDescription(preview: NoteToolPreview | null, toolName: s
       return translate("ai.tool.appendToNote", { title: titleText(preview.title), count: preview.characterCount });
     case "replaceNoteBody":
       return translate("ai.tool.replaceNoteBody", { title: titleText(preview.title) });
+    case "checkBodyChange":
+      return translate("ai.tool.checkBodyChange", { title: titleText(preview.title) });
     case "moveNoteToTrash":
       return translate("ai.tool.moveNoteToTrash", { title: titleText(preview.title) });
     case "restoreNoteFromTrash":
