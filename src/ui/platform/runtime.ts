@@ -9,7 +9,12 @@ export function isAndroidApp(): boolean {
   return isRunningInTauri() && /Android/i.test(navigator.userAgent);
 }
 
+// PC のアプリ（Windows・Mac・Linux）の中か。
+export function isDesktopApp(): boolean {
+  return isRunningInTauri() && !isAndroidApp();
+}
+
 // ウィンドウを閉じても動かしたままにできるか（Windows と Mac のアプリだけ。通知の領域やメニューバーに常駐する）。
 export function canStayResident(): boolean {
-  return isRunningInTauri() && !isAndroidApp() && /Win|Mac/.test(navigator.platform);
+  return isDesktopApp() && /Win|Mac/.test(navigator.platform);
 }

@@ -350,6 +350,53 @@ test("Shift で左の列のメモを複数選び、まとめてノートブッ�
   await expect(page.locator(".tree-note.selected")).toHaveCount(0);
 });
 
+test("選んだメモは、右クリックのメニューからまとめてノートブックへ移せて、「元に戻す」で元のノートブックに戻る", async ({ page }) => {
+  await startLocalVault(page);
+  await addNotebookOnDesktop(page, "旅行");
+  await addNotebookOnDesktop(page, "仕事");
+  await viewRow(page, "仕事").locator(".nav").click();
+  await createNoteOnDesktop(page, "議事録");
+  await createNoteOnDesktop(page, "見積もり");
+  const count = (notebookName: string) => viewRow(page, notebookName).locator(".count");
+  const note = (title: string) => noteRow(page, title).locator(".tree-note");
+  await note("議事録").click();
+  await note("見積もり").click({ modifiers: ["Shift"] });
+
+  // 移動先を選ばずに閉じたら、選んだままになる。
+  const dialog = page.getByRole("dialog", { name: "移動先のノートブックを選択" });
+  await note("見積もり").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "選択した2件をノートブックへ移動" }).click();
+  await expect(dialog.getByRole("button", { name: "仕事" })).toHaveAttribute("aria-current", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".tree-note.selected")).toHaveCount(2);
+
+  await note("見積もり").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "選択した2件をノートブックへ移動" }).click();
+  await dialog.getByRole("button", { name: "旅行" }).click();
+  await expect(count("旅行")).toHaveText("2");
+  await expect(count("仕事")).toHaveCount(0);
+  await expect(page.locator(".tree-note.selected")).toHaveCount(0);
+
+  await page.getByRole("status").filter({ hasText: "2件のメモを「旅行」に移動しました" }).getByRole("button", { name: "元に戻す" }).click();
+  await expect(count("仕事")).toHaveText("2");
+  await expect(count("旅行")).toHaveCount(0);
+});
+
+test("左の列のメモは、右クリックのメニューからノートブックへ移せる", async ({ page }) => {
+  await startLocalVault(page);
+  await addNotebookOnDesktop(page, "旅行");
+  await viewRow(page, "旅行").locator(".nav").click();
+  await createNoteOnDesktop(page, "持ち物");
+
+  await noteRow(page, "持ち物").locator(".tree-note").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "ノートブックへ移動" }).click();
+  await page.getByRole("dialog", { name: "移動先のノートブックを選択" }).getByRole("button", { name: "未指定" }).click();
+  await expect(viewRow(page, "未指定").locator(".count")).toHaveText("1");
+  await expect(viewRow(page, "旅行").locator(".count")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "「持ち物」を「未指定」に移動しました" })).toBeVisible();
+});
+
 test("左の列は、↑↓ で行を移り、→← で一覧を開け閉めし、Enter でメモを開ける", async ({ page }) => {
   await startLocalVault(page);
   await addNotebookOnDesktop(page, "旅行");

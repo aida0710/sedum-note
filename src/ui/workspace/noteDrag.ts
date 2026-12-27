@@ -3,12 +3,12 @@
 // 落とし先を光らせるのに使う。選んだメモ（noteSelection.ts）の 1 つをドラッグしたら、選んだメモをまとめて運ぶ。
 
 import type { NoteView } from "../../core/notes/noteQueries";
-import type { LiveNote } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
 import { showDragPreview } from "../shared/dragPreview";
 import { carriesDraggedNotes, type DraggedNotes, readDraggedNotes, writeDraggedNotes } from "../shared/noteDragData";
 import { beginSidebarDrag, endSidebarDrag, type SidebarDragState } from "./sidebarDragState";
+import { type MovedNotes, moveNotesToView } from "./moveNotesToView";
 import { readNoteSelection, resetNoteSelection } from "./noteSelection";
 import { viewKey } from "./useWorkspaceNavigation";
 
@@ -46,17 +46,6 @@ export function canDropDraggedNote(view: NoteView, dragState: SidebarDragState |
   return view.kind !== "all" || dragState.dragged.fromViewKey === viewKey({ kind: "trash" });
 }
 
-// ゴミ箱のほかの一覧。落とすと、メモの項目（ノートブック、お気に入り、テンプレート）が変わる。
-export type NoteMoveDestination = Exclude<NoteView, { kind: "trash" }>;
-
-// 落として動かしたメモ。知らせと「元に戻す」に使う。
-export type MovedNotes = {
-  noteIds: string[];
-  destination: NoteMoveDestination;
-  // 落とす前の状態に戻す。
-  undo: () => Promise<void>;
-};
-
 type NoteDropActions = {
   repository: NoteRepository;
   // ゴミ箱に入れる操作。取り消せる知らせを出すもの（useTrashWithUndo）を呼び出し側が渡す。
@@ -77,55 +66,8 @@ export async function dropNoteOnView(event: React.DragEvent, view: NoteView, { r
     await moveToTrash(dragged.noteIds.filter((noteId) => repository.note(noteId)?.content.trashedAt === null));
     return;
   }
-  const undoSteps: (() => Promise<void>)[] = [];
-  // 移し終えてから 1 回だけ左の列へ知らせる（1 件ごとだと、件数の 2 乗の時間がかかる）。
-  await repository.holdChangeNotifications(async () => {
-    for (const noteId of dragged.noteIds) {
-      const note = repository.note(noteId);
-      if (note) {
-        const before = movedFieldsOf(note);
-        await moveNoteToView(repository, note.id, view);
-        undoSteps.push(() => repository.updateNote(noteId, before));
-      }
-    }
-  });
-  if (undoSteps.length === 0) {
-    return;
-  }
-  onMoved({
-    noteIds: dragged.noteIds, destination: view,
-    undo: () => repository.holdChangeNotifications(async () => {
-      for (const undoStep of undoSteps) {
-        await undoStep();
-      }
-    }),
-  });
-}
-
-// moveNoteToView が変える項目。「元に戻す」で、落とす前の値に戻す。
-function movedFieldsOf({ content }: LiveNote): Pick<LiveNote["content"], "trashedAt" | "notebookId" | "bookmarked" | "isTemplate" | "pinned"> {
-  return { trashedAt: content.trashedAt, notebookId: content.notebookId, bookmarked: content.bookmarked, isTemplate: content.isTemplate, pinned: content.pinned };
-}
-
-async function moveNoteToView(repository: NoteRepository, noteId: string, view: NoteMoveDestination): Promise<void> {
-  switch (view.kind) {
-    // メモは 1 つのノートブックにだけ入るので、ノートブックと「未指定」へは、元のノートブックから移す。
-    case "notebook":
-      await repository.updateNote(noteId, { trashedAt: null, notebookId: view.notebookId });
-      break;
-    case "unassigned":
-      await repository.updateNote(noteId, { trashedAt: null, notebookId: null });
-      break;
-    case "all":
-      await repository.updateNote(noteId, { trashedAt: null });
-      break;
-    case "bookmarked":
-      await repository.updateNote(noteId, { trashedAt: null, bookmarked: true });
-      break;
-    case "templates":
-      await repository.updateNote(noteId, { trashedAt: null, isTemplate: true, pinned: false });
-      break;
-    case "tag":
-      break;
+  const moved = await moveNotesToView(repository, dragged.noteIds, view);
+  if (moved !== null) {
+    onMoved(moved);
   }
 }

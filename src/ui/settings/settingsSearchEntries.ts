@@ -22,6 +22,7 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
   { label: "settings.imageAttachment", page: "general" },
   { label: "settings.typewriterMode", page: "general" },
   { label: "settings.previewTabs", page: "general" },
+  { label: "settings.rememberWindowPlacement", page: "general", onlyIn: "desktopApp" },
   { label: "settings.vibration", page: "general", onlyIn: "androidApp" },
   { label: "settings.hapticFeedback", page: "general", onlyIn: "androidApp" },
   { label: "settings.templates", page: "general" },

@@ -1,32 +1,36 @@
-// メモを入れるノートブックを選んで移すダイアログ。メモは 1 つのノートブックにだけ入るので、選ぶとそこへ移して閉じる。
+// メモの移動先のノートブックを選ぶダイアログ。メモは 1 つのノートブックにだけ入るので、選ぶとすぐに移動して閉じる。
 // 最後の「未指定」を選ぶと、どのノートブックにも入れない形に戻す。ノートブックが多くても選べるよう、名前で絞り込め、
 // 一覧は枠の中で送る。絞り込みの欄で ↓ を押すと一覧へ移り、一覧の中は ↑ ↓ Home End で移って Enter か Space で選ぶ。
 // 打った名前のノートブックが無ければ、一覧の最後に「作成して移動」の行を出す（ダイアログを閉じて作り直さずに済むように）。
 
 import { Check, FolderPlus, Inbox, Search } from "lucide-react";
 import { useRef, useState } from "react";
-import type { LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
+import type { LiveNotebook } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
-import { moveFocusAmongItems } from "../shared/arrowKeyFocus";
-import { isImeKeyEvent } from "../shared/imeKeyEvent";
-import { ModalDialog } from "../shared/ModalDialog";
-import { assignNotebookColors, NotebookMark } from "../shared/notebookAppearance";
-import { treeDepthStyle } from "../shared/treeDepthStyle";
+import { moveFocusAmongItems } from "./arrowKeyFocus";
+import { isImeKeyEvent } from "./imeKeyEvent";
+import { ModalDialog } from "./ModalDialog";
+import { assignNotebookColors, NotebookMark } from "./notebookAppearance";
+import { treeDepthStyle } from "./treeDepthStyle";
 import { notebookTreeRows } from "./notebookTreeRows";
-import { ICON_SIZE } from "../shared/iconSizes";
+import { ICON_SIZE } from "./iconSizes";
 
 // 一覧の中で ↑ ↓ で移る項目（ノートブック、未指定、作成して移動の行）。
 const LIST_ITEM_SELECTOR = ".notebook-choice, .notebook-create";
 
-type MoveNoteToNotebookDialogProps = {
-  note: LiveNote;
+type NotebookPickerDialogProps = {
   notebooks: LiveNotebook[];
+  // 今入っているノートブック（null は未指定）。チェックを付けて見せる。いくつかのノートブックに分かれているメモを、まとめて
+  // 移すときは undefined。
+  currentNotebookId: string | null | undefined;
   repository: NoteRepository;
+  // 移動先を選んだとき（null は未指定）。
+  onPick: (notebookId: string | null) => void;
   onClose: () => void;
 };
 
-export function MoveNoteToNotebookDialog({ note, notebooks, repository, onClose }: MoveNoteToNotebookDialogProps) {
+export function NotebookPickerDialog({ notebooks, currentNotebookId, repository, onPick, onClose }: NotebookPickerDialogProps) {
   const [searchText, setSearchText] = useState("");
   const rows = notebookTreeRows(notebooks, searchText);
   const list = useRef<HTMLDivElement>(null);
@@ -36,14 +40,14 @@ export function MoveNoteToNotebookDialog({ note, notebooks, repository, onClose 
   const notebookColors = assignNotebookColors(notebooks);
   const title = translate("editor.notebookPickerTitle");
   const moveTo = (notebookId: string | null) => {
-    void repository.updateNote(note.id, { notebookId });
+    onPick(notebookId);
     onClose();
   };
   const createAndMove = async () => {
     moveTo((await repository.createNotebook(nameToCreate)).id);
   };
   const choice = (input: { key: string; notebookId: string | null; depth: number; dimmed: boolean; mark: React.ReactNode; label: string }) => {
-    const isCurrent = note.content.notebookId === input.notebookId;
+    const isCurrent = currentNotebookId === input.notebookId;
     return (
       <button key={input.key} type="button" className={`menu-item notebook-choice${input.dimmed ? " ancestor-only" : ""}`} style={treeDepthStyle(input.depth)}
         aria-current={isCurrent ? "true" : undefined} onClick={() => moveTo(input.notebookId)}>

@@ -950,7 +950,7 @@ kbd { font: inherit; font-size: var(--font-size-small); background: var(--tag); 
 .note-picker-list { overflow-y: auto; min-height: 80px; display: flex; flex-direction: column; }
 /* 選ぶ一覧（パレット、リンクするメモ、ノートブックを選ぶ）の名前は 1 行に収め、長い名前は「…」で切る（左の列の行と同じ）。 */
 .note-picker-list .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* ノートブックを選んで移すダイアログの行（editor/MoveNoteToNotebookDialog.tsx）。いま入っている行に印を付ける。 */
+/* 移動先のノートブックを選ぶダイアログの行（shared/NotebookPickerDialog.tsx）。いま入っている行に印を付ける。 */
 /* 階層の段（--depth）ごとに、子の印の欄が親のノートブックの印の真下に来る幅（印の欄と、.menu-item の間）だけ字下げする。 */
 .menu-item.notebook-choice { cursor: pointer; padding-left: calc(10px + var(--depth, 0) * (var(--checkbox-size) + 10px)); }
 .notebook-choice-check { display: inline-flex; align-items: center; justify-content: center; width: var(--checkbox-size); flex-shrink: 0; color: var(--accent-text); }

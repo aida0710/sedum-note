@@ -4,7 +4,7 @@ import { countTags, type NoteView, selectNotes } from "../../core/notes/noteQuer
 import type { LiveSavedSearch } from "../../core/notes/noteRecords";
 import { translate } from "../i18n/translate";
 import { useDialogs } from "../shared/DialogProvider";
-import { notebookTreeRows } from "../editor/notebookTreeRows";
+import { notebookTreeRows } from "../shared/notebookTreeRows";
 import { assignNotebookColors } from "../shared/notebookAppearance";
 import { MobileNotebookRow } from "./MobileNotebookRow";
 import type { WorkspaceProps } from "../workspace/workspaceProps";

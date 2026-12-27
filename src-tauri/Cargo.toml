@@ -38,6 +38,14 @@ tauri-plugin-notification = "2"
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 tauri = { version = "2.12.5", features = ["tray-icon"] }
 
+# もう一度起動されたときに、2 つ目を開かず、動いているアプリに伝える。Mac は OS が 2 つ目を起動しないので、入れない。
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2.5"
+
+# ウィンドウの大きさを読む（src/window_bounds.rs）。版は Tauri が使うものに合わせる。
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
 # アプリが自分を更新する（デスクトップだけ。Android は APK を入れ直す）。
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-updater = "2.14"

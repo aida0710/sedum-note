@@ -1,10 +1,10 @@
 // 左の列のメモの 1 行。押すと開く（ノートブックの木の中では仮のタブで。tabState.ts）。中クリックは、いつも普通のタブで開く。
 // Ctrl（Mac では Command）を押しながら押すと、別のウィンドウで開く（別のウィンドウを開けない Android のアプリでは、普通のタブ）。
 // ダブルクリックで名前を変え、仮のタブも普通のタブにする。
-// 「…」か右クリックでメニュー（名前の変更・お気に入り・ピン留め・ゴミ箱）を出し、
+// 「…」か右クリックでメニュー（名前の変更・お気に入り・ピン留め・ノートブックへの移動・ゴミ箱）を出し、
 // ドラッグして別の一覧へ落とせる。Shift を押しながら押すと、開かずに範囲を選ぶ（noteSelection.ts）。
 
-import { MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2 } from "lucide-react";
+import { FolderInput, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Star, StarOff, Trash2 } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import type { NoteView } from "../../core/notes/noteQueries";
 import { searchSnippetOf } from "../../core/notes/noteSearchSnippet";
@@ -19,6 +19,7 @@ import { useDialogs } from "../shared/DialogProvider";
 import { PopupMenu } from "../shared/PopupMenu";
 import { isApplePlatform } from "../shared/shortcutKeys";
 import { useToast } from "../shared/ToastProvider";
+import { MoveNotesDialog } from "./MoveNotesDialog";
 import { startNoteDrag } from "./noteDrag";
 import { useSidebarDragState } from "./sidebarDragState";
 import { resetNoteSelection, selectNoteRange, useNoteSelection } from "./noteSelection";
@@ -79,6 +80,8 @@ function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, op
   const moveToTrash = useTrashWithUndo(repository);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState(false);
+  // 移動先を選ぶダイアログを開いているあいだの、移すメモ。
+  const [noteIdsToMove, setNoteIdsToMove] = useState<string[] | null>(null);
   const rowButton = useRowFocusAfterNaming(renaming);
   const { content } = note;
   const inTrash = content.trashedAt !== null;
@@ -154,70 +157,76 @@ function SidebarNoteRowContent({ note, view, listedNoteIds, depth, activeTab, op
     nextRow?.focus();
   };
   return (
-    <div className={`nav-row${isDragged ? " dragging" : ""}`} onContextMenu={(event) => { event.preventDefault(); setMenuAnchor(event.currentTarget); }}>
-      <button ref={rowButton} className={rowClassName} style={treeDepthStyle(depth)} title={title} data-note-id={note.id} aria-pressed={selection.noteIds.length > 0 ? isSelected : undefined}
-        draggable onDragStart={(event) => startNoteDrag(event, { noteId: note.id, title, fromView: view })}
-        onClick={selectOrOpen}
-        onAuxClick={(event) => {
-          if (event.button === MIDDLE_BUTTON) {
-            resetNoteSelection(note.id);
-            openNoteInNewTab(note.id);
-          }
-        }}
-        onDoubleClick={() => {
-          keepPreviewTab(note.id);
-          setRenaming(true);
-        }} onKeyDown={(event) => {
-          focusViewRowOfNote(event, viewKey(view));
-          extendNoteSelectionByKey(event, { noteId: note.id, listedNoteIds });
-          if (event.key === "Escape") {
-            resetNoteSelection(note.id);
-          } else if (isUnmodifiedKey(event, "F2")) {
+    <>
+      <div className={`nav-row${isDragged ? " dragging" : ""}`} onContextMenu={(event) => { event.preventDefault(); setMenuAnchor(event.currentTarget); }}>
+        <button ref={rowButton} className={rowClassName} style={treeDepthStyle(depth)} title={title} data-note-id={note.id} aria-pressed={selection.noteIds.length > 0 ? isSelected : undefined}
+          draggable onDragStart={(event) => startNoteDrag(event, { noteId: note.id, title, fromView: view })}
+          onClick={selectOrOpen}
+          onAuxClick={(event) => {
+            if (event.button === MIDDLE_BUTTON) {
+              resetNoteSelection(note.id);
+              openNoteInNewTab(note.id);
+            }
+          }}
+          onDoubleClick={() => {
+            keepPreviewTab(note.id);
             setRenaming(true);
-          } else if (isUnmodifiedKey(event, "Delete")) {
-            void removeByKey(event.currentTarget);
-          }
-        }}>
-        {unsynced && <span className="unsynced-dot" title={translate("editor.unsynced")} />}
-        {snippet ? (
-          <>
-            <span className="tree-note-title">{title}</span>
-            <span className="tree-note-snippet">{withReadableDueMarks(snippet.before)}<mark>{snippet.match}</mark>{withReadableDueMarks(snippet.after)}</span>
-          </>
-        ) : title}
-      </button>
-      <span className="row-actions">
-        <button className="icon-button" aria-label={translate("sidebar.noteActions", { title })} aria-haspopup="menu"
-          onClick={(event) => setMenuAnchor(event.currentTarget)}>
-          <MoreHorizontal size={ICON_SIZE.button} />
+          }} onKeyDown={(event) => {
+            focusViewRowOfNote(event, viewKey(view));
+            extendNoteSelectionByKey(event, { noteId: note.id, listedNoteIds });
+            if (event.key === "Escape") {
+              resetNoteSelection(note.id);
+            } else if (isUnmodifiedKey(event, "F2")) {
+              setRenaming(true);
+            } else if (isUnmodifiedKey(event, "Delete")) {
+              void removeByKey(event.currentTarget);
+            }
+          }}>
+          {unsynced && <span className="unsynced-dot" title={translate("editor.unsynced")} />}
+          {snippet ? (
+            <>
+              <span className="tree-note-title">{title}</span>
+              <span className="tree-note-snippet">{withReadableDueMarks(snippet.before)}<mark>{snippet.match}</mark>{withReadableDueMarks(snippet.after)}</span>
+            </>
+          ) : title}
         </button>
-      </span>
-      {menuAnchor && opensSelectionMenu && (
-        <SelectedNotesMenu anchor={menuAnchor} noteIds={selection.noteIds} inTrash={inTrash} repository={repository} onClose={() => setMenuAnchor(null)} />
-      )}
-      {menuAnchor && !opensSelectionMenu && (
-        <PopupMenu anchor={menuAnchor} onClose={() => setMenuAnchor(null)}>
-          <button className="menu-item" role="menuitem" onClick={choose(() => setRenaming(true))}><Pencil size={ICON_SIZE.row} />{translate("notebook.rename")}</button>
-          {!inTrash && (
-            <>
-              <button className="menu-item" role="menuitem" onClick={choose(() => repository.updateNote(note.id, { bookmarked: !content.bookmarked }))}>
-                {content.bookmarked ? <StarOff size={ICON_SIZE.row} /> : <Star size={ICON_SIZE.row} />}{translate(content.bookmarked ? "editor.unbookmark" : "editor.bookmark")}
-              </button>
-              <button className="menu-item" role="menuitem" onClick={choose(() => repository.updateNote(note.id, { pinned: !content.pinned }))}>
-                {content.pinned ? <PinOff size={ICON_SIZE.row} /> : <Pin size={ICON_SIZE.row} />}{translate(content.pinned ? "editor.unpin" : "editor.pin")}
-              </button>
-              <div className="menu-separator" />
-              <button className="menu-item danger" role="menuitem" onClick={choose(() => moveToTrash([note.id]))}><Trash2 size={ICON_SIZE.row} />{translate("editor.moveToTrash")}</button>
-            </>
-          )}
-          {inTrash && (
-            <>
-              <button className="menu-item" role="menuitem" onClick={choose(() => repository.restoreNoteFromTrash(note.id))}><RotateCcw size={ICON_SIZE.row} />{translate("editor.restore")}</button>
-              <button className="menu-item danger" role="menuitem" onClick={choose(removePermanently)}><Trash2 size={ICON_SIZE.row} />{translate("editor.removePermanently")}</button>
-            </>
-          )}
-        </PopupMenu>
-      )}
-    </div>
+        <span className="row-actions">
+          <button className="icon-button" aria-label={translate("sidebar.noteActions", { title })} aria-haspopup="menu"
+            onClick={(event) => setMenuAnchor(event.currentTarget)}>
+            <MoreHorizontal size={ICON_SIZE.button} />
+          </button>
+        </span>
+        {menuAnchor && opensSelectionMenu && (
+          <SelectedNotesMenu anchor={menuAnchor} noteIds={selection.noteIds} inTrash={inTrash} repository={repository} onMoveToNotebook={setNoteIdsToMove}
+            onClose={() => setMenuAnchor(null)} />
+        )}
+        {menuAnchor && !opensSelectionMenu && (
+          <PopupMenu anchor={menuAnchor} onClose={() => setMenuAnchor(null)}>
+            <button className="menu-item" role="menuitem" onClick={choose(() => setRenaming(true))}><Pencil size={ICON_SIZE.row} />{translate("notebook.rename")}</button>
+            {!inTrash && (
+              <>
+                <button className="menu-item" role="menuitem" onClick={choose(() => repository.updateNote(note.id, { bookmarked: !content.bookmarked }))}>
+                  {content.bookmarked ? <StarOff size={ICON_SIZE.row} /> : <Star size={ICON_SIZE.row} />}{translate(content.bookmarked ? "editor.unbookmark" : "editor.bookmark")}
+                </button>
+                <button className="menu-item" role="menuitem" onClick={choose(() => repository.updateNote(note.id, { pinned: !content.pinned }))}>
+                  {content.pinned ? <PinOff size={ICON_SIZE.row} /> : <Pin size={ICON_SIZE.row} />}{translate(content.pinned ? "editor.unpin" : "editor.pin")}
+                </button>
+                <button className="menu-item" role="menuitem" onClick={choose(() => setNoteIdsToMove([note.id]))}><FolderInput size={ICON_SIZE.row} />{translate("editor.moveToNotebook")}</button>
+                <div className="menu-separator" />
+                <button className="menu-item danger" role="menuitem" onClick={choose(() => moveToTrash([note.id]))}><Trash2 size={ICON_SIZE.row} />{translate("editor.moveToTrash")}</button>
+              </>
+            )}
+            {inTrash && (
+              <>
+                <button className="menu-item" role="menuitem" onClick={choose(() => repository.restoreNoteFromTrash(note.id))}><RotateCcw size={ICON_SIZE.row} />{translate("editor.restore")}</button>
+                <button className="menu-item danger" role="menuitem" onClick={choose(removePermanently)}><Trash2 size={ICON_SIZE.row} />{translate("editor.removePermanently")}</button>
+              </>
+            )}
+          </PopupMenu>
+        )}
+      </div>
+      {/* 行の外に置く。中に置くと、ダイアログの中の右クリックが行に届いて、行のメニューが開く。 */}
+      {noteIdsToMove !== null && <MoveNotesDialog noteIds={noteIdsToMove} repository={repository} onClose={() => setNoteIdsToMove(null)} />}
+    </>
   );
 }
