@@ -15,7 +15,7 @@ import { resolveTheme, SYSTEM_DARK_QUERY } from "./ui/theme/themeInUse";
 trackVisibleViewport();
 // 画面を読み込み直した（データを消した、など）ときに、前の画面が開いた MCP の窓口が残らないようにする。
 if (__INCLUDES_MCP__ && isRunningInTauri()) {
-  void stopMcpGateway();
+  stopMcpGateway();
 }
 // 前の起動で、添付にする前に閉じられて残った、カメラの一時ファイル（Android）を消す。
 deleteCapturedPhotos();

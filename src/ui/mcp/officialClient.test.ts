@@ -1,7 +1,9 @@
 import "fake-indexeddb/auto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
-import { handleMcpRequest, MCP_PROTOCOL_VERSION, type McpServerDefinition } from "../../core/mcp/mcpServer";
+import type { McpServerDefinition } from "../../core/mcp/mcpDefinition";
+import { handleMcpRequest, handleMcpRequestWhileLocked } from "../../core/mcp/mcpServer";
+import { MCP_PROTOCOL_VERSION } from "../../core/mcp/protocolVersions";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { createMcpNotePrompts } from "./mcpNotePrompts";
 import { createMcpNoteResources } from "./mcpNoteResources";
@@ -11,7 +13,7 @@ import { testClient } from "./mcpToolFixtures";
 
 // MCP の公式のクライアントを、HTTP を通さずにこのアプリのサーバーの処理へつなぐ。
 // 仕様の読み違いは、自分で書いた要求では見つからない（サーバーと同じ読み違いをするため）。
-async function connectOfficialClient(mode: "auto" | "legacy") {
+async function connectOfficialClient(mode: "auto" | "legacy", { startsLocked = false } = {}) {
   const { repository } = await newTestRepository();
   const settings = testClient();
   const { runTool, inOrder } = createMcpCallOrder()({ clientId: settings.id, receivedAt: Date.now() });
@@ -21,14 +23,21 @@ async function connectOfficialClient(mode: "auto" | "legacy") {
     tools: createMcpNoteTools(repository, { client: settings, inOrder, reportCall, requestApproval: async () => "rejected", saveBackup: async () => ({ isSaved: false, noteCount: 0, missingAttachmentCount: 0 }) }),
     resources: createMcpNoteResources({ repository, client: settings, reportCall }), prompts: createMcpNotePrompts(), runTool,
   };
+  let isLocked = startsLocked;
+  const lock = () => { isLocked = true; };
   const serveInProcess: typeof fetch = async (_url, init) => {
+    // 以前の版のクライアントは、サーバーからの知らせを受ける接続（GET）も試す。窓口は POST のほかを断る。
+    if (init?.method !== "POST") {
+      return new Response(null, { status: 405 });
+    }
     const headers = Object.fromEntries([...new Headers(init?.headers).entries()].map(([name, value]) => [name.toLowerCase(), value]));
-    const response = await handleMcpRequest({ headers, body: String(init?.body ?? "") }, server);
+    const request = { headers, body: String(init.body ?? "") };
+    const response = await (isLocked ? handleMcpRequestWhileLocked(request, server) : handleMcpRequest(request, server));
     return new Response(response.body === "" ? null : response.body, { status: response.status, headers: { "Content-Type": "application/json" } });
   };
   const client = new Client({ name: "official-client", version: "1.0.0" }, { versionNegotiation: { mode } });
   const connected = client.connect(new StreamableHTTPClientTransport(new URL("http://127.0.0.1:47821/mcp"), { fetch: serveInProcess }));
-  return { client, connected, repository };
+  return { client, connected, repository, lock };
 }
 
 // 公式のクライアントは、結果をツールの outputSchema に照らし、合わなければ投げる。
@@ -93,8 +102,34 @@ describe("MCP の公式のクライアント", () => {
     await client.close();
   });
 
-  it("以前の手順（initialize）のクライアントは、つながらない", async () => {
-    const { connected } = await connectOfficialClient("legacy");
-    await expect(connected).rejects.toThrow();
+  it("以前の手順（initialize）のクライアントも、ツール・リソース・プロンプトを使える", async () => {
+    const { client, connected, repository } = await connectOfficialClient("legacy");
+    await connected;
+    expect(client.getNegotiatedProtocolVersion()).toBe("2025-11-25");
+    expect((await client.listTools()).tools.map(({ name }) => name)).toContain("replace_note_body");
+    const { noteId } = resultOf(await client.callTool({ name: "create_note", arguments: { title: "議事録", markdown: "決まったこと" } }));
+    expect(repository.note(noteId)?.content.title).toBe("議事録");
+    expect((await client.listResources()).resources.map(({ name }) => name)).toEqual(["議事録"]);
+    await expect(client.readResource({ uri: "sedum-note://note/none" })).rejects.toThrow("Resource not found");
+    expect((await client.listPrompts()).prompts).toHaveLength(3);
+    await client.close();
+  });
+
+  it("つないだあとでロックすると、呼び出しの結果でロック中だと分かる", async () => {
+    for (const mode of ["auto", "legacy"] as const) {
+      const { client, connected, lock } = await connectOfficialClient(mode);
+      await connected;
+      lock();
+      const result = await client.callTool({ name: "search_notes", arguments: {} });
+      expect(result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("Ask the user to unlock Sedum Note") }] });
+      await client.close();
+    }
+  });
+
+  it("ロックしている間につなぎ始めると、失敗の理由でロック中だと分かる", async () => {
+    for (const mode of ["auto", "legacy"] as const) {
+      const { connected } = await connectOfficialClient(mode, { startsLocked: true });
+      await expect(connected).rejects.toThrow("Ask the user to unlock Sedum Note");
+    }
   });
 });

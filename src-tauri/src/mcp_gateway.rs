@@ -2,12 +2,12 @@
 //
 // ここは薄い中継だけを行う。127.0.0.1 で待ち受け、トークンを確かめ、要求を画面（WebView）へ渡して、
 // 画面が返した応答をそのまま返す。メモを読む・書く処理は、ロックを解除した画面の側にしか無い
-// （src/ui/mcp/）。画面がロックするときに止めるので、ロック中は待ち受けそのものが無い。
+// （src/ui/mcp/）。ロック中は、画面がロック中用に開き直し、どの要求にも「ロック中」とだけ答える。
 //
 // 開くのはデスクトップのアプリだけ。利用者が設定で有効にしたときに、画面が mcp_start を呼ぶ。
 
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
-use tiny_http::{Header, Method, Request, Response, Server};
+use tiny_http::{Method, Request, Server, StatusCode};
 
 // 画面へ要求を渡すイベントの名前。src/ui/platform/mcpGateway.ts と揃える。
 const REQUEST_EVENT: &str = "mcp-request";
@@ -63,7 +63,8 @@ pub struct AcceptedClient {
   token: String,
 }
 
-type AcceptedClients = Arc<Mutex<Vec<AcceptedClient>>>;
+// None なら、ロック中。トークンは暗号化してあって照らせないので、だれの要求かを確かめずに画面へ渡す。
+type AcceptedClients = Arc<Mutex<Option<Vec<AcceptedClient>>>>;
 
 struct RunningGateway {
   // 開くたびに変わる番号。画面は、自分が開いたものだけを止める。
@@ -99,15 +100,17 @@ struct RequestContext {
 #[serde(rename_all = "camelCase")]
 struct ForwardedRequest {
   request_id: u64,
-  client_id: String,
+  // ロック中は、だれの要求か分からないので無い。
+  client_id: Option<String>,
   // 届いた時刻（1970 年からのミリ秒）。
   received_at: u64,
   headers: HashMap<String, String>,
 }
 
-// 待ち受けを始め、その番号を返す。既に動いていれば、止めて終わるのを待ってから始め直す（ポートを変えたとき）。
+// 待ち受けを始め、その番号を返す。既に動いていれば、止めて終わるのを待ってから始め直す（ポートを変えたとき、ロックしたとき・
+// 解除したとき）。ロック中は clients を渡さない。
 #[tauri::command(async)]
-pub fn mcp_start(app: AppHandle, state: State<'_, McpGatewayState>, port: u16, clients: Vec<AcceptedClient>) -> Result<u64, String> {
+pub fn mcp_start(app: AppHandle, state: State<'_, McpGatewayState>, port: u16, clients: Option<Vec<AcceptedClient>>) -> Result<u64, String> {
   // 止め終えて開き終えるまで持つ（止めている途中のポートを、次の待ち受けが開こうとしないように）。
   let mut running = state.running.lock().unwrap();
   if let Some(gateway) = running.take() {
@@ -134,12 +137,12 @@ pub fn mcp_start(app: AppHandle, state: State<'_, McpGatewayState>, port: u16, c
   Ok(generation)
 }
 
-// 動いている待ち受けの、受け付けるクライアントを差し替える。待ち受けは開いたままにする（開き直すと、クライアントが
-// つないだままにしている接続が古い待ち受けに残り、次の要求に応答が返らなくなる）。
+// 動いている待ち受けの、受け付けるクライアントを差し替える。待ち受けは開いたままにする（開き直すと、
+// 応答を待っている要求が取り消され、開き直すまでに届いた要求は断られる）。
 #[tauri::command(async)]
 pub fn mcp_set_clients(state: State<'_, McpGatewayState>, clients: Vec<AcceptedClient>) {
   if let Some(gateway) = state.running.lock().unwrap().as_ref() {
-    *gateway.clients.lock().unwrap() = clients;
+    *gateway.clients.lock().unwrap() = Some(clients);
   }
 }
 
@@ -202,7 +205,7 @@ fn serve_in_background(request: Request, context: &RequestContext, active_reques
 }
 
 fn serve(mut request: Request, context: &RequestContext) {
-  let checked = check_request(&request, &context.clients.lock().unwrap(), context.port);
+  let checked = check_request(&request, context.clients.lock().unwrap().as_deref(), context.port);
   let response = match checked {
     Err(refusal) => refusal,
     Ok(client_id) => forward_to_screen(&mut request, context, client_id),
@@ -210,21 +213,16 @@ fn serve(mut request: Request, context: &RequestContext) {
   reply(request, response);
 }
 
-fn reply(request: Request, response: GatewayResponse) {
-  let mut reply = Response::from_string(response.body).with_status_code(response.status);
-  if let Ok(header) = Header::from_bytes("Content-Type", "application/json") {
-    reply.add_header(header);
-  }
-  // 応答のたびに接続を閉じる。つないだままの接続があると、待ち受けを止めたあとの要求が、断られずに待たされる。
-  if let Ok(header) = Header::from_bytes("Connection", "close") {
-    reply.add_header(header);
-  }
-  if response.status == 401 {
-    if let Ok(header) = Header::from_bytes("WWW-Authenticate", "Bearer") {
-      reply.add_header(header);
-    }
-  }
-  let _ = request.respond(reply);
+// 応答を書いて、接続を閉じさせる。つないだままの接続を使い回して、待ち受けを止めたあと（ロックしたとき、ポートを変えたとき）に
+// 届いた要求は、断られずに待たされるため。tiny_http の Response は Connection のヘッダーを捨てるので、応答は自分で書く。
+fn reply(request: Request, GatewayResponse { status, body }: GatewayResponse) {
+  let reason = StatusCode(status).default_reason_phrase();
+  let challenge = if status == 401 { "WWW-Authenticate: Bearer\r\n" } else { "" };
+  let length = body.len();
+  let response = format!("HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n{challenge}\r\n{body}");
+  let mut writer = request.into_writer();
+  // 相手がもう接続を切っていれば書けないが、伝える相手もいない。
+  let _ = writer.write_all(response.as_bytes()).and_then(|()| writer.flush());
 }
 
 fn refusal(status: u16, message: &str) -> GatewayResponse {
@@ -239,8 +237,8 @@ fn header_value<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
     .map(|header| header.value.as_str())
 }
 
-// このマシンの中の、受け付けている MCP のクライアントからの要求かを確かめ、そのクライアントの ID を返す。
-fn check_request(request: &Request, clients: &[AcceptedClient], port: u16) -> Result<String, GatewayResponse> {
+// このマシンの中の、受け付けている MCP のクライアントからの要求かを確かめ、そのクライアントの ID を返す（ロック中は None）。
+fn check_request(request: &Request, clients: Option<&[AcceptedClient]>, port: u16) -> Result<Option<String>, GatewayResponse> {
   // ブラウザで開いたページからの要求には Origin が付く。MCP のクライアントは付けないので、付いていれば断る
   // （開いている Web ページが 127.0.0.1 を叩いて、メモを読むのを防ぐ）。
   if header_value(request, "origin").is_some() {
@@ -252,14 +250,17 @@ fn check_request(request: &Request, clients: &[AcceptedClient], port: u16) -> Re
     return Err(refusal(403, "unexpected host"));
   }
   let presented = header_value(request, "authorization").and_then(|value| value.strip_prefix("Bearer ")).unwrap_or("");
-  let client = client_with_token(clients, presented).ok_or_else(|| refusal(401, "missing or wrong token"))?;
+  let client_id = match clients {
+    Some(clients) => Some(client_with_token(clients, presented).ok_or_else(|| refusal(401, "missing or wrong token"))?.id.clone()),
+    None => None,
+  };
   if request.url() != ENDPOINT_PATH {
     return Err(refusal(404, "unknown path"));
   }
   if *request.method() != Method::Post {
     return Err(refusal(405, "only POST is supported"));
   }
-  Ok(client.id.clone())
+  Ok(client_id)
 }
 
 fn client_with_token<'a>(clients: &'a [AcceptedClient], presented: &str) -> Option<&'a AcceptedClient> {
@@ -276,7 +277,7 @@ fn same_token(presented: &str, expected: &str) -> bool {
   presented.iter().zip(expected).fold(0u8, |difference, (left, right)| difference | (left ^ right)) == 0
 }
 
-fn forward_to_screen(request: &mut Request, context: &RequestContext, client_id: String) -> GatewayResponse {
+fn forward_to_screen(request: &mut Request, context: &RequestContext, client_id: Option<String>) -> GatewayResponse {
   let received_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64);
   let mut body = Vec::new();
   if request.as_reader().take(MAX_REQUEST_BYTES + 1).read_to_end(&mut body).is_err() {
@@ -314,7 +315,12 @@ fn forward_to_screen(request: &mut Request, context: &RequestContext, client_id:
 
 #[cfg(test)]
 mod tests {
-  use super::{client_with_token, AcceptedClient};
+  use std::io::{Read, Write};
+  use std::net::TcpStream;
+
+  use tiny_http::Server;
+
+  use super::{client_with_token, refusal, reply, AcceptedClient};
 
   fn client(id: &str, token: &str) -> AcceptedClient {
     AcceptedClient { id: id.to_string(), token: token.to_string() }
@@ -330,5 +336,17 @@ mod tests {
   #[test]
   fn 空のトークンは_空のトークンのクライアントとも合わない() {
     assert!(client_with_token(&[client("empty", "")], "").is_none());
+  }
+
+  #[test]
+  fn 応答は_接続を閉じるようクライアントに伝える() {
+    let server = Server::http("127.0.0.1:0").unwrap();
+    let mut connection = TcpStream::connect(server.server_addr().to_ip().unwrap()).unwrap();
+    connection.write_all(b"POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n\r\n").unwrap();
+    reply(server.recv().unwrap(), refusal(401, "missing or wrong token"));
+    let expected = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 34\r\nConnection: close\r\nWWW-Authenticate: Bearer\r\n\r\n{\"error\":\"missing or wrong token\"}";
+    let mut received = vec![0; expected.len()];
+    connection.read_exact(&mut received).unwrap();
+    assert_eq!(String::from_utf8(received).unwrap(), expected);
   }
 }

@@ -45,6 +45,7 @@ import { PluginAccessContext, usePluginsOfVault } from "./plugins/pluginAccess";
 // Web 版と Android のアプリのビルドでは、この読み込みごと取り除かれ、MCP のコードはファイルに入らない。
 // 開発サーバーは PC 版として組み立てるが、ブラウザで開いたときは窓口が無いので読み込まない。
 const McpGatewayProvider = __INCLUDES_MCP__ && isRunningInTauri() ? lazy(() => import("./mcp/McpGatewayProvider")) : null;
+const LockedMcpGateway = __INCLUDES_MCP__ && isRunningInTauri() ? lazy(() => import("./mcp/LockedMcpGateway")) : null;
 
 export function App() {
   // 開くスペース。メモを 1 つだけ開く別のウィンドウは、開いたときのスペースのまま（ほかのウィンドウで切り替えても変わらない）。
@@ -92,7 +93,12 @@ function ScreenForPhase({ session, spaceId }: { session: VaultSession; spaceId: 
     case "absent":
       return <SetupScreen session={session} spaceId={spaceId} />;
     case "locked":
-      return <UnlockScreen session={session} spaceId={spaceId} />;
+      return (
+        <>
+          <UnlockScreen session={session} spaceId={spaceId} />
+          {LockedMcpGateway && noteIdOfThisWindow() === null && <Suspense fallback={null}><LockedMcpGateway spaceId={spaceId} /></Suspense>}
+        </>
+      );
     case "unlocked":
       return <UnlockedApp key={session.state.vault.syncEngine ? "synced" : "local"} session={session} vault={session.state.vault} />;
   }

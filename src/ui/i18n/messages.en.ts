@@ -1147,7 +1147,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "mcp.enable": "Run the MCP server",
   "mcp.startFailed": "Could not start the MCP server: {reason}",
   "mcp.connection": "Client connection settings",
-  "mcp.connectionHint": "Supports HTTP (Streamable HTTP) of the MCP specification 2026-07-28. Anyone who knows the token can read your notes, so do not show it to others.",
+  "mcp.connectionHint": "Supports Streamable HTTP of MCP (specification 2025-03-26 and later). Anyone who knows the token can read your notes, so do not show it to others.",
   "mcp.showToken": "Show token",
   "mcp.hideToken": "Hide token",
   "mcp.copyConnection": "Copy URL and token",

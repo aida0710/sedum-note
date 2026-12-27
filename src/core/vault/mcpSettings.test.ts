@@ -1,9 +1,9 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { newRandomId } from "../crypto/randomId";
-import { importAesKey, seal } from "../crypto/sealedBox";
+import { importAesKey } from "../crypto/sealedBox";
 import { IndexedDbLocalStore } from "../local/indexedDbLocalStore";
-import { isMcpClientExpired, newMcpClient, readMcpSettings, writeMcpSettings } from "./mcpSettings";
+import { isMcpClientExpired, newMcpClient, readMcpEndpoint, readMcpSettings, writeMcpSettings } from "./mcpSettings";
 
 async function emptyStore() {
   const masterKey = await importAesKey(crypto.getRandomValues(new Uint8Array(32)), false);
@@ -26,13 +26,11 @@ describe("MCP の設定", () => {
     expect(await readMcpSettings(localStore, masterKey, "使わない名前")).toEqual(settings);
   });
 
-  it("クライアントごとに分かれていない前の形の設定は、まだ設定していないものとして扱う", async () => {
+  it("有効かとポートは、マスターキーが無くても読める", async () => {
     const { localStore, masterKey } = await emptyStore();
-    const previousFormat = new TextEncoder().encode(JSON.stringify({ enabled: true, token: "t".repeat(64), allowPermanentDelete: true }));
-    await localStore.writeSetting("sealedMcpSettings", await seal(masterKey, previousFormat, "settings:mcp"));
-    const { enabled, clients } = await readMcpSettings(localStore, masterKey, "AI クライアント");
-    expect(enabled).toBe(false);
-    expect(clients).toHaveLength(1);
+    expect((await readMcpEndpoint(localStore)).enabled).toBe(false);
+    await writeMcpSettings(localStore, masterKey, { enabled: true, port: 50_000, clients: [newMcpClient("普段用")] });
+    expect(await readMcpEndpoint(localStore)).toEqual({ enabled: true, port: 50_000 });
   });
 
   it("有効期限の時刻になると、期限切れになる", () => {

@@ -5,7 +5,7 @@
 // 読んだ Markdown のリンクをそのまま書き戻せば、同じ添付が本文に戻る。
 
 import { bytesToBase64 } from "../../core/crypto/base64";
-import { McpToolError, McpToolMedia, type McpTool } from "../../core/mcp/mcpServer";
+import { McpToolError, McpToolMedia, type McpTool } from "../../core/mcp/mcpDefinition";
 import type { AiToolPermissions } from "../../core/vault/aiSettings";
 import type { McpCallOutcome } from "../../core/vault/mcpCallLog";
 import type { McpClient } from "../../core/vault/mcpSettings";

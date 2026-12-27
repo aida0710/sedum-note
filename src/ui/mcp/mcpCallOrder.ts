@@ -2,7 +2,7 @@
 // 別の変更を割り込ませない）。クライアントのやり直しは、二度動かさない（core/mcp/retriedCalls.ts）。
 
 import { SerialQueue } from "../../core/local/serialQueue";
-import { McpToolError, type RunMcpTool } from "../../core/mcp/mcpServer";
+import { McpToolError, type RunMcpTool } from "../../core/mcp/mcpDefinition";
 import { RetriedCalls } from "../../core/mcp/retriedCalls";
 import { RESPONSE_TIMEOUT_MILLISECONDS } from "../platform/mcpGateway";
 

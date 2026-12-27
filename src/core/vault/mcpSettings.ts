@@ -1,13 +1,14 @@
-// MCP の窓口の設定（有効か、ポート、受け付けるクライアント）。クライアントのトークンを知っていればメモを読めるので、
-// マスターキーで暗号化して手元に置く。ロックしている間は、手元にも平文のトークンが無い。
-// このデバイスだけの設定で、同期もバックアップもしない。
+// MCP の窓口の設定（有効か、ポート、受け付けるクライアント）。このデバイスだけの設定で、同期もバックアップもしない。
+//
+// クライアントのトークンを知っていればメモを読めるので、クライアントの設定はマスターキーで暗号化して手元に置く。ロックしている間は、
+// 手元にも平文のトークンが無い。有効かとポートは、ロック中も「ロック中」と答える窓口を開くのに使うので、暗号化しない。
 
 import { newRandomId } from "../crypto/randomId";
 import { open, seal } from "../crypto/sealedBox";
 import type { LocalStore } from "../local/localStore";
 import type { AiToolPermissions } from "./aiSettings";
 
-const MCP_SETTINGS_BINDING = "settings:mcp";
+const MCP_CLIENTS_BINDING = "settings:mcpClients";
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -41,11 +42,8 @@ export type McpClient = {
   includesExcerpts: boolean;
 };
 
-export type McpSettings = {
-  enabled: boolean;
-  port: number;
-  clients: McpClient[];
-};
+export type McpEndpoint = { enabled: boolean; port: number };
+export type McpSettings = McpEndpoint & { clients: McpClient[] };
 
 // 128 ビットの乱数を 2 つつなげた 256 ビット。
 export function newMcpToken(): string {
@@ -61,15 +59,19 @@ export function newMcpClient(name: string): McpClient {
 
 export const isMcpClientExpired = ({ expiresAt }: McpClient, now: Date): boolean => expiresAt !== null && new Date(expiresAt) <= now;
 
-// まだ設定していなければ、無効で、クライアントを 1 つ持つ設定を返す（保存はしない）。firstClientName は、そのクライアントの名前。
-export async function readMcpSettings(localStore: LocalStore, masterKey: CryptoKey, firstClientName: string): Promise<McpSettings> {
-  const initialSettings: McpSettings = { enabled: false, port: DEFAULT_MCP_PORT, clients: [newMcpClient(firstClientName)] };
-  const sealed = await localStore.readSetting<Uint8Array>("sealedMcpSettings");
-  const stored = sealed ? JSON.parse(textDecoder.decode(await open(masterKey, sealed, MCP_SETTINGS_BINDING))) as Partial<McpSettings> : {};
-  // クライアントの無い前の形の設定は、読まずに、まだ設定していないものとして扱う。
-  return stored.clients ? stored as McpSettings : initialSettings;
+// ロックしていても読める。まだ設定していなければ、無効。
+export async function readMcpEndpoint(localStore: LocalStore): Promise<McpEndpoint> {
+  return await localStore.readSetting<McpEndpoint>("mcpEndpoint") ?? { enabled: false, port: DEFAULT_MCP_PORT };
 }
 
-export async function writeMcpSettings(localStore: LocalStore, masterKey: CryptoKey, settings: McpSettings): Promise<void> {
-  await localStore.writeSetting("sealedMcpSettings", await seal(masterKey, textEncoder.encode(JSON.stringify(settings)), MCP_SETTINGS_BINDING));
+// まだ設定していなければ、クライアントを 1 つ持つ設定を返す（保存はしない）。firstClientName は、そのクライアントの名前。
+export async function readMcpSettings(localStore: LocalStore, masterKey: CryptoKey, firstClientName: string): Promise<McpSettings> {
+  const sealed = await localStore.readSetting<Uint8Array>("sealedMcpClients");
+  const clients = sealed ? JSON.parse(textDecoder.decode(await open(masterKey, sealed, MCP_CLIENTS_BINDING))) as McpClient[] : [newMcpClient(firstClientName)];
+  return { ...await readMcpEndpoint(localStore), clients };
+}
+
+export async function writeMcpSettings(localStore: LocalStore, masterKey: CryptoKey, { enabled, port, clients }: McpSettings): Promise<void> {
+  await localStore.writeSetting("sealedMcpClients", await seal(masterKey, textEncoder.encode(JSON.stringify(clients)), MCP_CLIENTS_BINDING));
+  await localStore.writeSetting("mcpEndpoint", { enabled, port });
 }

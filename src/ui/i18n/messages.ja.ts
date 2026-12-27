@@ -1146,7 +1146,7 @@ export const japaneseMessages = {
   "mcp.enable": "MCPサーバーを起動する",
   "mcp.startFailed": "MCPサーバーを起動できませんでした: {reason}",
   "mcp.connection": "クライアントに設定する接続情報",
-  "mcp.connectionHint": "MCPの仕様2026-07-28のStreamable HTTPに対応しています。トークンを知っている人はメモを読めるため、他人に教えないでください。",
+  "mcp.connectionHint": "MCPのStreamable HTTPに対応しています（仕様2025-03-26以降）。トークンを知っている人はメモを読めるため、他人に教えないでください。",
   "mcp.showToken": "トークンを表示",
   "mcp.hideToken": "トークンを隠す",
   "mcp.copyConnection": "URLとトークンをコピー",
