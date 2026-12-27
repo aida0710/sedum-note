@@ -1,4 +1,6 @@
 #[cfg(desktop)]
+mod main_window;
+#[cfg(desktop)]
 mod mcp_gateway;
 #[cfg(desktop)]
 mod printing;
@@ -9,16 +11,21 @@ mod resident;
 #[cfg(all(desktop, feature = "update-rehearsal"))]
 mod update_rehearsal;
 #[cfg(desktop)]
-mod window_fit;
-
-// 最初のウィンドウの名前（tauri.conf.json で名前を付けていないウィンドウの、Tauri の既定）。
+mod window_bounds;
 #[cfg(desktop)]
-const MAIN_WINDOW_LABEL: &str = "main";
+mod window_placement;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   let builder = tauri::Builder::default();
-  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動）。Android のアプリは、
+  // もう一度起動されたら、2 つ目は開かずに、動いているアプリのウィンドウを前に出す。2 つ動くと、片方で作ったメモが、もう片方の
+  // 一覧に出ない。2 つ目がほかの準備を始める前に終わるよう、最初に組み込む。Mac では、OS が 2 つ目を起動しない（下の Reopen）。
+  #[cfg(any(target_os = "windows", target_os = "linux"))]
+  let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _arguments, _working_directory| main_window::show_main_window(app)));
+  // 最初のウィンドウの位置と大きさを覚える。
+  #[cfg(desktop)]
+  let builder = builder.manage(window_placement::WindowPlacementMemory::default()).on_window_event(window_placement::remember_on_leaving);
+  // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動、ウィンドウの位置の記憶）。Android のアプリは、
   // 裏に回ると止められるので窓口を開けず、印刷の画面を出す手段も無く、自分を更新しない。常駐は、Windows と Mac にだけある。
   #[cfg(all(desktop, not(any(target_os = "windows", target_os = "macos"))))]
   let builder = builder.manage(mcp_gateway::McpGatewayState::default()).invoke_handler(tauri::generate_handler![
@@ -27,7 +34,8 @@ pub fn run() {
     mcp_gateway::mcp_set_token,
     mcp_gateway::mcp_respond,
     printing::print_window,
-    relaunch::relaunch_app
+    relaunch::relaunch_app,
+    window_placement::set_remember_window_placement
   ]);
   #[cfg(any(target_os = "windows", target_os = "macos"))]
   let builder = builder
@@ -41,7 +49,8 @@ pub fn run() {
       mcp_gateway::mcp_respond,
       printing::print_window,
       relaunch::relaunch_app,
-      resident::set_resident
+      resident::set_resident,
+      window_placement::set_remember_window_placement
     ]);
   let app = builder
     .plugin(tauri_plugin_dialog::init())
@@ -54,8 +63,8 @@ pub fn run() {
       #[cfg(desktop)]
       {
         app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
-        if let Some(main_window) = tauri::Manager::get_webview_window(app, MAIN_WINDOW_LABEL) {
-          window_fit::fit_into_work_area(&main_window);
+        if let Some(window) = tauri::Manager::get_webview_window(app, main_window::MAIN_WINDOW_LABEL) {
+          main_window::place_and_show(&window);
         }
       }
       #[cfg(all(desktop, feature = "update-rehearsal"))]
@@ -72,10 +81,14 @@ pub fn run() {
     .build(tauri::generate_context!())
     .expect("error while building tauri application");
   app.run(|_app, _event| {
+    #[cfg(desktop)]
+    if let tauri::RunEvent::Exit = _event {
+      window_placement::remember_main_window(_app);
+    }
     // Mac では、ウィンドウを隠している間に Dock のアイコンを押されたら、ウィンドウを出す。
     #[cfg(target_os = "macos")]
     if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = _event {
-      resident::show_main_window(_app);
+      main_window::show_main_window(_app);
     }
   });
 }

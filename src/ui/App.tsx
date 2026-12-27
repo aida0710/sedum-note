@@ -21,7 +21,8 @@ import { useTrashRetention } from "./session/useTrashRetention";
 import { useDueReminders } from "./session/useDueReminders";
 import { useInactivityLock } from "./session/useInactivityLock";
 import { applyResidentAppSetting } from "./platform/residentApp";
-import { canStayResident } from "./platform/runtime";
+import { canStayResident, isDesktopApp } from "./platform/runtime";
+import { applyRememberWindowPlacementSetting } from "./platform/windowPlacement";
 import { noteIdOfThisWindow, setWindowTitle, spaceIdOfThisWindow } from "./platform/noteWindows";
 import { requestPersistentStorage } from "./platform/persistentStorage";
 import { CurrentSpaceIdContext } from "./session/currentSpace";
@@ -52,13 +53,18 @@ export function App() {
   // URL のスペースが一覧に無ければ（消したスペースなど）、開いているスペースを使う。
   const spaceId = windowSpaceId !== null && spaces.some((space) => space.id === windowSpaceId) ? windowSpaceId : activeSpaceId;
   // 言語を変えたら、ここから下を描き直して文言を入れ替える。
-  const { language, editorTypography, sidebarWidth, stayResident } = useDevicePreferences();
+  const { language, editorTypography, sidebarWidth, stayResident, rememberWindowPlacement } = useDevicePreferences();
   // 常駐の設定は、ロックを解除する前から効かせる（言語を変えたら、アイコンのメニューの文言も入れ替える）。
   useEffect(() => {
     if (canStayResident()) {
       void applyResidentAppSetting({ enabled: stayResident, showLabel: translate("reminders.trayShow"), quitLabel: translate("reminders.trayQuit") });
     }
   }, [stayResident, language]);
+  useEffect(() => {
+    if (isDesktopApp()) {
+      void applyRememberWindowPlacementSetting(rememberWindowPlacement);
+    }
+  }, [rememberWindowPlacement]);
   useEffect(() => {
     document.documentElement.lang = languageInUse();
   }, [language]);

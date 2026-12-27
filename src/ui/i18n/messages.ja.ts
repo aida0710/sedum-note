@@ -1043,6 +1043,8 @@ export const japaneseMessages = {
   "settings.typewriterMode": "入力中の行を中央に保つ（タイプライターモード）",
   "settings.previewTabs": "サイドバーで押したメモを仮のタブで開く",
   "settings.previewTabsHint": "仮のタブはタイトルが斜体になり、次にサイドバーで押したメモと入れ替わります。書く・ダブルクリックすると普通のタブになります。オフのときは、まだ開いていないメモを押すと、新しいタブで開きます。",
+  "settings.rememberWindowPlacement": "ウィンドウの位置と大きさを記憶する",
+  "settings.rememberWindowPlacementHint": "次に開くとき、前に閉じたときと同じ位置と大きさで開きます。別のウィンドウで開いたメモは対象外です。",
   "settings.vibration": "振動",
   "settings.hapticFeedback": "操作したときに振動する",
   "settings.hapticFeedbackHint": "チェックボックス、スイッチ、一覧のスワイプと引っ張って同期のときに、短く振動します。",

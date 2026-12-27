@@ -5,7 +5,7 @@
 
 import { isRandomId, newRandomId } from "../../core/crypto/randomId";
 import { rememberOpenedWindow } from "./openerKeyTransport";
-import { isAndroidApp, isRunningInTauri } from "./runtime";
+import { isAndroidApp, isDesktopApp, isRunningInTauri } from "./runtime";
 
 const NOTE_PARAMETER = "note";
 // 別のウィンドウが開くメモの、スペース（ui/session/spaceRegistry.ts）。
@@ -65,7 +65,7 @@ export async function openNoteInNewWindow({ noteId, spaceId, title }: { noteId: 
 
 // ウィンドウを、ほかのウィンドウより前に出したままにできるか（PC のアプリだけ）。
 export function canKeepWindowOnTop(): boolean {
-  return isRunningInTauri() && !isAndroidApp();
+  return isDesktopApp();
 }
 
 export async function keepWindowOnTop(onTop: boolean): Promise<void> {

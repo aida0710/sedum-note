@@ -9,6 +9,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, Window, WindowEvent};
 
+use crate::main_window::{show_main_window, MAIN_WINDOW_LABEL};
+
 const TRAY_ICON_ID: &str = "resident";
 const SHOW_MENU_ITEM_ID: &str = "show";
 const QUIT_MENU_ITEM_ID: &str = "quit";
@@ -18,20 +20,11 @@ pub struct ResidentState {
   enabled: AtomicBool,
 }
 
-// 隠したウィンドウを出して、前に持ってくる。
-pub fn show_main_window(app: &AppHandle) {
-  if let Some(window) = app.get_webview_window(crate::MAIN_WINDOW_LABEL) {
-    let _ = window.show();
-    let _ = window.unminimize();
-    let _ = window.set_focus();
-  }
-}
-
 // 常駐を入れている間は、最初のウィンドウを閉じる操作で、終了せずにウィンドウを隠す。
 // メモを別に開いたウィンドウは、そのまま閉じる（隠すと、開き直す手段が無い）。
 pub fn hide_instead_of_closing(window: &Window, event: &WindowEvent) {
   if let WindowEvent::CloseRequested { api, .. } = event {
-    if window.label() == crate::MAIN_WINDOW_LABEL && window.state::<ResidentState>().enabled.load(Ordering::Relaxed) {
+    if window.label() == MAIN_WINDOW_LABEL && window.state::<ResidentState>().enabled.load(Ordering::Relaxed) {
       api.prevent_close();
       let _ = window.hide();
     }

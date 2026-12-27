@@ -1,11 +1,12 @@
 // 設定: このデバイスの表示（言語、メモの並び順、本文の文字の組み方、本文の配置の既定（PC だけ）、写真を貼るときの大きさ、タイプライターモード、
-// 左の列のメモを仮のタブで開くか（PC だけ））。
+// 左の列のメモを仮のタブで開くか（PC だけ）、ウィンドウの位置と大きさを覚えるか（PC のアプリだけ））。
 
 import { NOTE_SORT_ORDERS, type NoteSortOrder } from "../../core/notes/noteQueries";
 import { PAGE_ALIGNMENTS, type PageAlignment } from "../../core/notes/noteRecords";
 import { REDUCED_IMAGE_MAX_EDGE } from "../editor/reduceImage";
 import { type Language } from "../i18n/languageInUse";
 import { translate } from "../i18n/translate";
+import { isDesktopApp } from "../platform/runtime";
 import { IMAGE_ATTACHMENT_CHOICES, type ImageAttachmentChoice, LANGUAGE_CHOICES, type LanguageChoice, updateDevicePreferences, useDevicePreferences } from "../preferences/devicePreferences";
 import { EditorTypographySettings } from "./EditorTypographySettings";
 import { SettingCheckboxRow, SettingRow } from "./SettingRow";
@@ -65,6 +66,10 @@ export function DisplaySection({ showsDesktopLayoutSettings }: DisplaySectionPro
       {showsDesktopLayoutSettings && (
         <SettingCheckboxRow controlId="display-preview-tabs" label={translate("settings.previewTabs")} hint={translate("settings.previewTabsHint")}
           checked={preferences.previewTabs} onChange={(previewTabs) => updateDevicePreferences({ previewTabs })} />
+      )}
+      {isDesktopApp() && (
+        <SettingCheckboxRow controlId="display-remember-window-placement" label={translate("settings.rememberWindowPlacement")} hint={translate("settings.rememberWindowPlacementHint")}
+          checked={preferences.rememberWindowPlacement} onChange={(rememberWindowPlacement) => updateDevicePreferences({ rememberWindowPlacement })} />
       )}
     </section>
   );
