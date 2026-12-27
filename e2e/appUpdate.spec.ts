@@ -35,7 +35,7 @@ test("Web 版は、ロックを解除しても自分からは確かめず、「�
 
   github.answer = OLDER_RELEASE;
   await checkNow.click();
-  await expect(page.getByRole("status")).toContainText(/最新のバージョンです（.+ に確認しました）/);
+  await expect(page.getByRole("status")).toContainText(/最新のバージョンです（.+に確認しました）/);
   await expect(page.getByRole("alert")).toHaveCount(0);
   expect(github.requests).toBe(2);
 });
@@ -49,8 +49,8 @@ test("新しいバージョンがあれば、設定と左の列に知らせ、�
   await openSettingsPage(page, "更新");
 
   await page.getByRole("button", { name: "更新を確認する" }).click();
-  await expect(page.locator(".settings-section .notice")).toHaveText("新しいバージョン 99.0.0 があります");
-  await expect(page.locator(".update-chip")).toHaveText("新しいバージョン 99.0.0 があります");
+  await expect(page.locator(".settings-section .notice")).toHaveText("新しいバージョン99.0.0があります");
+  await expect(page.locator(".update-chip")).toHaveText("新しいバージョン99.0.0があります");
   await page.getByRole("button", { name: "読み込み直して更新" }).click();
 
   await expect(page.getByRole("heading", { name: "ロックを解除" })).toBeVisible();

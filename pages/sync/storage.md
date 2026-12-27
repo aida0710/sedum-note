@@ -34,9 +34,9 @@ description: AWS S3・Cloudflare R2・セルフホストのS3互換ストレー�
 
 ## Web版で同期するとき（CORS）
 
-PCとAndroidのアプリは、バケットとアクセスキーを作るだけで同期できます。Web版はブラウザから同期先へ直接接続するので、同期先にCORSの設定が要ります。
+Web版はブラウザから同期先へ直接接続するので、同期先にCORSの設定が要ります。PCとAndroidのアプリでは不要です。設定する内容は、Web版の最初の画面と「設定」の「同期」ページの「同期先のCORS設定」にも出ます。
 
-S3互換ストレージには次の設定を追加します。この設定はWeb版の最初の画面と「設定」の「同期」ページの「バケットのCORS設定」にも出ます。
+S3互換ストレージには次の設定を追加します。
 
 ```json
 [
@@ -50,4 +50,13 @@ S3互換ストレージには次の設定を追加します。この設定はWeb
 ]
 ```
 
-WebDAVサーバーでは、Web版のoriginからの要求（`PROPFIND`・`MKCOL`・`PUT`・`DELETE`と、`If-Match`・`If-None-Match`・`Depth`・`Authorization`のヘッダー）を許可し、`ETag`を公開するCORSの設定をサーバー側に入れます。
+WebDAVサーバーは、次のヘッダーを返すように設定します。
+
+```http
+Access-Control-Allow-Origin: https://aida0710.github.io
+Access-Control-Allow-Methods: GET, PUT, DELETE, PROPFIND, MKCOL
+Access-Control-Allow-Headers: Authorization, Content-Type, Depth, If-Match, If-None-Match
+Access-Control-Expose-Headers: ETag
+```
+
+ブラウザが事前に送る`OPTIONS`の要求には、認証なしで成功（2xx）を返す必要があります。

@@ -31,7 +31,7 @@ export function SyncTargetFields({ form, problem, isOwnVault }: SyncTargetFields
   return (
     <>
       <RemoteConfigFields value={form.remoteConfig} onChange={form.changeRemoteConfig} />
-      <CorsGuide />
+      <CorsGuide remoteConfig={form.remoteConfig} />
       {message && <div ref={scrollIntoViewWhenShown} className="form-error" role="alert">{message}</div>}
       <div className="form-actions">
         {form.check.busy && <span className="hint">{translate("syncTarget.checking")}</span>}
