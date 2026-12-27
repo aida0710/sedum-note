@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State, Window, WindowEvent};
 
 use crate::main_window::MAIN_WINDOW_LABEL;
-use crate::window_bounds::{bounds_of, fit_into, frame_size_of, set_bounds, work_area_of, FrameSize, WindowBounds, WorkArea};
+use crate::window_bounds::{bounds_of, fills, fit_into, frame_size_of, set_bounds, work_area_of, FrameSize, WindowBounds, WorkArea};
 
 // アプリの設定のフォルダに置く、覚えた位置と大きさのファイル。
 const PLACEMENT_FILE_NAME: &str = "window-placement.json";
@@ -53,10 +53,12 @@ fn place_at(window: &Window, placement: Option<WindowPlacement>) -> tauri::Resul
   let frame = frame_size_of(window)?;
   // 画面が分からない環境（一部の Wayland）では、位置を直せない。
   let current_work_area = window.current_monitor()?.or(window.primary_monitor()?).map(|monitor| work_area_of(&monitor));
-  match placement.and_then(|placement| placement.bounds) {
+  let placed_bounds = match placement.and_then(|placement| placement.bounds) {
     Some(bounds) => {
       let work_areas: Vec<WorkArea> = window.available_monitors()?.iter().map(work_area_of).collect();
-      set_bounds(window, reachable_bounds(bounds, frame, &work_areas, current_work_area))?;
+      let reachable_bounds = reachable_bounds(bounds, frame, &work_areas, current_work_area);
+      set_bounds(window, reachable_bounds)?;
+      reachable_bounds
     }
     None => {
       let bounds = bounds_of(window)?;
@@ -64,9 +66,13 @@ fn place_at(window: &Window, placement: Option<WindowPlacement>) -> tauri::Resul
       if fitted_bounds != bounds {
         set_bounds(window, fitted_bounds)?;
       }
+      fitted_bounds
     }
-  }
-  if placement.is_some_and(|placement| placement.maximized) {
+  };
+  // Mac の最大化は、呼ぶたびに最大化と元の大きさが入れ替わる。作業領域いっぱいに置いたウィンドウは、それだけで最大化した
+  // ことになっていて、呼ぶと逆に小さくなる。
+  let is_maximized_by_size = cfg!(target_os = "macos") && current_work_area.is_some_and(|work_area| fills(work_area, frame, placed_bounds));
+  if placement.is_some_and(|placement| placement.maximized) && !is_maximized_by_size {
     window.maximize()?;
   }
   Ok(())

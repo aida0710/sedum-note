@@ -88,6 +88,11 @@ pub fn set_bounds(window: &Window, bounds: WindowBounds) -> tauri::Result<()> {
   window.set_size(size)
 }
 
+// 枠まで含めて、作業領域いっぱいに広がっているか。
+pub fn fills(work_area: WorkArea, frame: FrameSize, bounds: WindowBounds) -> bool {
+  bounds.width + frame.width == work_area.width && bounds.height + frame.height == work_area.height
+}
+
 // 作業領域より大きければ、収まる大きさに縮めて中央に置く。大きさが収まっていれば、はみ出さない所まで寄せる。
 // はみ出したままだと、左の列の下端（同期の状態と設定のボタン）がタスクバーに隠れる。
 pub fn fit_into(work_area: WorkArea, frame: FrameSize, bounds: WindowBounds) -> WindowBounds {
