@@ -1149,7 +1149,7 @@ export const japaneseMessages = {
   "mcp.connectionHint": "MCPの仕様2026-07-28のStreamable HTTPに対応しています。トークンを知っている人はメモを読めるため、他人に教えないでください。",
   "mcp.showToken": "トークンを表示",
   "mcp.hideToken": "トークンを隠す",
-  "mcp.copyToken": "トークンをコピー",
+  "mcp.copyConnection": "URLとトークンをコピー",
   "mcp.renewToken": "トークンを再生成",
   "mcp.renewTokenConfirm": "「{name}」のトークンを再生成しますか？現在のトークンでは接続できなくなります。クライアントに新しいトークンを設定し直してください。",
   "mcp.port": "ポート番号",

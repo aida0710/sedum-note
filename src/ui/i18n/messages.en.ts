@@ -1150,7 +1150,7 @@ export const englishMessages: Record<MessageKey, string> = {
   "mcp.connectionHint": "Supports HTTP (Streamable HTTP) of the MCP specification 2026-07-28. Anyone who knows the token can read your notes, so do not show it to others.",
   "mcp.showToken": "Show token",
   "mcp.hideToken": "Hide token",
-  "mcp.copyToken": "Copy token",
+  "mcp.copyConnection": "Copy URL and token",
   "mcp.renewToken": "Regenerate token",
   "mcp.renewTokenConfirm": "Regenerate the token of \"{name}\"? The current token will stop working. Enter the new token in the client.",
   "mcp.port": "Port",
