@@ -24,7 +24,10 @@ pub fn run() {
   let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _arguments, _working_directory| main_window::show_main_window(app)));
   // 最初のウィンドウの位置と大きさを覚える。
   #[cfg(desktop)]
-  let builder = builder.manage(window_placement::WindowPlacementMemory::default()).on_window_event(window_placement::remember_on_leaving);
+  let builder = builder
+    .manage(main_window::MainWindowOpening::default())
+    .manage(window_placement::WindowPlacementMemory::default())
+    .on_window_event(window_placement::remember_on_leaving);
   // 画面から呼ぶコマンドは、デスクトップにだけある（MCP の窓口、印刷、更新のあとの再起動、ウィンドウの位置の記憶）。Android のアプリは、
   // 裏に回ると止められるので窓口を開けず、印刷の画面を出す手段も無く、自分を更新しない。常駐は、Windows と Mac にだけある。
   #[cfg(all(desktop, not(any(target_os = "windows", target_os = "macos"))))]
