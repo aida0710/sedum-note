@@ -6,7 +6,7 @@ sidebar: false
 outline: false
 docsHome:
   name: Sedum Note
-  lead: メモをデバイスの中で暗号化し、自分で用意したS3互換ストレージかWebDAVサーバーで同期するメモアプリです。同期しなくても、オフラインのまま使えます。
+  lead: メモをデバイスの中で暗号化し、自分で用意したS3互換ストレージかWebDAVサーバーで同期するメモアプリです。同期しなくても使えます。アプリならオフラインでも使えます。
   platforms:
     label: 対応
     text: Windows / macOS / Linux / Android / Web
