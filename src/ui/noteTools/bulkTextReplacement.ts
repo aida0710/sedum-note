@@ -4,7 +4,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { VersionChangedBy } from "../../core/local/localStore";
 import type { LiveNote } from "../../core/notes/noteRecords";
-import { titleOrFirstLine } from "../../core/notes/noteTitles";
 import { bodyRevisionOf } from "./bodyRevision";
 import { bodyJsonOf } from "./documentJson";
 import { applyBodyChange, bodyChangeTo } from "./noteBodyChange";
@@ -30,13 +29,12 @@ type ReplacedNote = { note: LiveNote; replacementCount: number };
 
 const totalCount = (replaced: ReplacedNote[]): number => replaced.reduce((total, { replacementCount }) => total + replacementCount, 0);
 
-const describeReplaced = (replaced: ReplacedNote[]) => ({
-  noteCount: replaced.length,
-  replacementCount: totalCount(replaced),
-  notes: replaced.slice(0, MAX_LISTED_NOTES).map(({ note, replacementCount }) => ({ noteId: note.id, title: titleOrFirstLine(note), replacementCount })),
-});
-
-export function createBulkTextReplacer({ repository, exportContext }: NoteToolContext, changedBy: VersionChangedBy) {
+export function createBulkTextReplacer({ repository, listedTitle, exportContext }: NoteToolContext, changedBy: VersionChangedBy) {
+  const describeReplaced = (replaced: ReplacedNote[]) => ({
+    noteCount: replaced.length,
+    replacementCount: totalCount(replaced),
+    notes: replaced.slice(0, MAX_LISTED_NOTES).map(({ note, replacementCount }) => ({ noteId: note.id, title: listedTitle(note), replacementCount })),
+  });
   return ({ toolName, notes, replaceIn, dryRun, preview, warnings = [] }: BulkReplacement): PreparedNoteToolCall => {
     const planned = notes
       .map((note) => ({ note, revision: bodyRevisionOf(note.body), replacementCount: replaceIn(bodyJsonOf(note.body)).replacementCount }))

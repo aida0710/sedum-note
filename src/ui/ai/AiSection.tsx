@@ -107,7 +107,7 @@ export function AiSection() {
             )
             : <p className="hint">{translate("ai.modelsNotLoaded")}</p>)}
           <AiToolPermissionSettings permissions={settings.permissions}
-            onChange={(category, permission) => void save.run((current) => ({ ...current, permissions: { ...current.permissions, [category]: permission } }))} />
+            onChange={(permissions) => void save.run((current) => ({ ...current, permissions }))} />
         </>
       )}
     </section>

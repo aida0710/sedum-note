@@ -5,15 +5,12 @@
 // 止められたら、まだ動かしていない呼び出しには「止めた」の結果を付ける（結果の無い呼び出しを含む会話は断られる）。
 
 import type { AiToolPermissions } from "../../core/vault/aiSettings";
-import type { BodyChangeProposal } from "../noteTools/noteBodyChange";
 import { type NoteTool, NoteToolError, type NoteToolPreview, type PreparedNoteToolCall } from "../noteTools/noteTool";
+import type { ToolApprovalItem } from "../noteTools/toolApproval";
 import type { AiToolCall, AiToolResult } from "./aiTranscript";
 
-// 承認を求める 1 件。bodyChange は、本文の差し替えの差分（カードで前と後を見せる）。
-export type AiApprovalItem = { toolCallId: string; toolName: string; preview: NoteToolPreview; bodyChange: BodyChangeProposal | null };
-
 // 承認を求め、承認された呼び出しの ID を返す。止められたら（signal）、何も承認しなかったことにして返す。
-export type RequestApproval = (items: AiApprovalItem[], signal: AbortSignal) => Promise<ReadonlySet<string>>;
+export type RequestApproval = (items: ToolApprovalItem[], signal: AbortSignal) => Promise<ReadonlySet<string>>;
 
 // 会話の中に出す、呼び出しの様子。
 //   running: 動かしている。awaitingApproval: 承認を待っている。done: 済んだ。failed: 失敗した（引数の誤りなど）。
@@ -70,7 +67,7 @@ function summaryOfResult(result: unknown): AiToolResultSummary {
 }
 
 // 止められるまで承認を待つ。止められたら、何も承認しなかったことにする。
-function approvalUntilStopped(requestApproval: RequestApproval, items: AiApprovalItem[], signal: AbortSignal): Promise<ReadonlySet<string>> {
+function approvalUntilStopped(requestApproval: RequestApproval, items: ToolApprovalItem[], signal: AbortSignal): Promise<ReadonlySet<string>> {
   const none: ReadonlySet<string> = new Set();
   if (signal.aborted) {
     return Promise.resolve(none);
@@ -144,9 +141,13 @@ export function createToolCallRunner({ tools, permissions, requestApproval, onAc
     for (const call of toolCalls) {
       planned.push(signal.aborted ? { call, outcome: errorResult(call, STOPPED_RESULT) } : await plan(call));
     }
-    const approvalItems = planned.flatMap((entry): AiApprovalItem[] => ("prepared" in entry && entry.asks
-      ? [{ toolCallId: entry.call.id, toolName: entry.call.name, preview: entry.prepared.preview, bodyChange: entry.prepared.bodyChange ?? null }]
-      : []));
+    const approvalItems = planned.flatMap((entry): ToolApprovalItem[] => {
+      if (!("prepared" in entry) || !entry.asks) {
+        return [];
+      }
+      const { preview, bodyChange, addedMarkdown } = entry.prepared;
+      return [{ toolCallId: entry.call.id, toolName: entry.call.name, preview, bodyChange, addedMarkdown }];
+    });
     for (const item of approvalItems) {
       onActivity({ toolCallId: item.toolCallId, toolName: item.toolName, preview: item.preview, status: "awaitingApproval" });
     }

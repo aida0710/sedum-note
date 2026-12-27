@@ -51,7 +51,7 @@ export type NoteToolPreview =
   | { kind: "renameTag" | "checkTagRename"; tag: string; newTag: string; noteCount: number; replacementCount: number; titles: string[] }
   | { kind: "listNoteLinks"; brokenOnly: boolean }
   | { kind: "readNoteLinks" | "readNoteHistory"; noteId: string; title: string }
-  | { kind: "listDueItems" | "listSavedSearches" | "listBulkChanges" }
+  | { kind: "listDueItems" | "listSavedSearches" | "listBulkChanges" | "createBackup" }
   | { kind: "createSavedSearch" | "deleteSavedSearch"; name: string }
   | { kind: "restoreNoteVersion"; noteId: string; title: string; writtenAt: string }
   | { kind: "importNotes"; fileNames: string[] }
@@ -68,6 +68,8 @@ export type PreparedNoteToolCall = {
   preview: NoteToolPreview;
   // 本文の差分の案（1 つのメモの本文を直すツールだけ）。承認のカードで、変わるブロックの前と後を見せるのに使う。会話には残さない。
   bodyChange?: BodyChangeProposal;
+  // 新しく書き足す本文（作るメモの本文、追記）。bodyChange と同じく、承認のカードで見せるだけで、会話には残さない。
+  addedMarkdown?: string;
   // 変えるツールの呼び出しだが、試すだけで何も変えない（dryRun）。
   changesNothing?: boolean;
   // 準備したあとで、対象が変わっていないか。変わっていたら run しない（本文の差分の案など、準備のときの中身に頼る呼び出し）。

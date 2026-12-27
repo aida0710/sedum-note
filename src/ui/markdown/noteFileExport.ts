@@ -68,7 +68,7 @@ export type NoteFileExport = {
 };
 
 type NoteFileLayoutInput = {
-  repository: NoteRepository;
+  repository: Pick<NoteRepository, "note" | "notebooks">;
   format: NoteFileFormat;
   // 書き出す HTML に書く言語（画面の言語）。
   language: string;
@@ -111,6 +111,7 @@ export function createNoteFileLayout({ repository, format, language, untitledNam
 }
 
 type ExportNotesInput = NoteFileLayoutInput & {
+  repository: Pick<NoteRepository, "readAttachment">;
   notes: LiveNote[];
   // zip にするときのファイル名（拡張子なし）。
   archiveName: string;

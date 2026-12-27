@@ -5,16 +5,21 @@ import { handleMcpRequest, MCP_PROTOCOL_VERSION, type McpServerDefinition } from
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { createMcpNotePrompts } from "./mcpNotePrompts";
 import { createMcpNoteResources } from "./mcpNoteResources";
-import { createMcpNoteTools, NOTE_SERVER_INSTRUCTIONS } from "./mcpNoteTools";
-import { createMcpToolRunner } from "./mcpToolRunner";
+import { createMcpCallOrder } from "./mcpCallOrder";
+import { createMcpNoteTools, serverInstructionsFor } from "./mcpNoteTools";
+import { testClient } from "./mcpToolFixtures";
 
 // MCP の公式のクライアントを、HTTP を通さずにこのアプリのサーバーの処理へつなぐ。
 // 仕様の読み違いは、自分で書いた要求では見つからない（サーバーと同じ読み違いをするため）。
 async function connectOfficialClient(mode: "auto" | "legacy") {
   const { repository } = await newTestRepository();
+  const settings = testClient();
+  const { runTool, inOrder } = createMcpCallOrder()({ clientId: settings.id, receivedAt: Date.now() });
+  const reportCall = () => {};
   const server: McpServerDefinition = {
-    name: "sedum-note", version: "test", instructions: NOTE_SERVER_INSTRUCTIONS, tools: createMcpNoteTools(repository, { allowPermanentDelete: false }),
-    resources: createMcpNoteResources(repository), prompts: createMcpNotePrompts(), runTool: createMcpToolRunner()({ clientId: "official", receivedAt: Date.now() }),
+    name: "sedum-note", version: "test", instructions: serverInstructionsFor(settings),
+    tools: createMcpNoteTools(repository, { client: settings, inOrder, reportCall, requestApproval: async () => "rejected", saveBackup: async () => ({ isSaved: false, noteCount: 0, missingAttachmentCount: 0 }) }),
+    resources: createMcpNoteResources({ repository, client: settings, reportCall }), prompts: createMcpNotePrompts(), runTool,
   };
   const serveInProcess: typeof fetch = async (_url, init) => {
     const headers = Object.fromEntries([...new Headers(init?.headers).entries()].map(([name, value]) => [name.toLowerCase(), value]));

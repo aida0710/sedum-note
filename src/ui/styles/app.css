@@ -389,6 +389,20 @@ svg.lucide { stroke-width: 1.75; }
 .ai-approval-changes { margin: 0; padding-left: 18px; font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .ai-approval .danger-text { color: var(--danger-text); }
 .ai-permissions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+/* MCP のクライアントごとの設定と、操作の記録。 */
+.mcp-client { border: 1px solid var(--line); border-radius: var(--radius-panel); padding: 8px 12px; overflow-wrap: anywhere; }
+.mcp-client > summary { color: var(--text); }
+.mcp-settings-rows { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 4px; }
+.mcp-client-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.mcp-choices { display: flex; flex-direction: column; gap: 6px; }
+details > .mcp-choices { margin-top: 8px; }
+.mcp-choices code { font-size: var(--font-size-small); }
+.mcp-notebook-choice { padding-left: calc(var(--depth) * 18px); }
+.mcp-call-log { list-style: none; margin: 0; padding: 0; }
+.mcp-call-log li { display: flex; flex-direction: column; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+/* 許可を聞くカード。設定などのダイアログを開いていても答えられるよう、その上に出す。 */
+.mcp-approvals { position: fixed; right: 0; bottom: 0; padding: 16px; z-index: var(--layer-toast); width: min(452px, 100vw); max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.mcp-approvals .ai-approval { box-shadow: var(--elevation-popover); background: var(--raised); }
 .ai-saved-chat { display: flex; align-items: center; gap: 4px; }
 .ai-saved-chat-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; border-radius: var(--radius-row); text-align: left; }
 @media (hover: hover) { .ai-saved-chat-open:hover { background: var(--selected); } }

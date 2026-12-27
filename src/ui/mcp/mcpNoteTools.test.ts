@@ -9,8 +9,7 @@ import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { documentSchema } from "../editor/documentSchema";
 import { bodyRevisionOf } from "../noteTools/bodyRevision";
 import { bodyJsonOf } from "../noteTools/documentJson";
-import { createMcpNoteTools } from "./mcpNoteTools";
-import { toolsOver, writeBlocks } from "./mcpToolFixtures";
+import { toolsOfClient, toolsOver, writeBlocks } from "./mcpToolFixtures";
 
 describe("MCP のメモのツール", () => {
   it("メモを作り、検索して、Markdown で読める", async () => {
@@ -90,7 +89,7 @@ describe("MCP のメモのツール", () => {
 
   it("完全な削除のツールは、許したときだけあり、ゴミ箱のメモだけを消す", async () => {
     await expect((await toolsOver()).run("delete_note_permanently", {})).rejects.toThrow("no tool");
-    const { repository, run } = await toolsOver(true);
+    const { repository, run } = await toolsOver({ permissions: { read: "allow", edit: "allow", trash: "allow", permanentDelete: "allow" } });
     const { noteId } = await run("create_note", { title: "消すメモ" });
     await expect(run("delete_note_permanently", { noteId })).rejects.toThrow("move the note to the trash first");
     await run("move_notes_to_trash", { noteIds: [noteId] });
@@ -313,8 +312,8 @@ describe("MCP の検索", () => {
   it("新しく更新した順に返し、ピン留めを先にしない。limit より多ければ、nextOffset から続きを読める", async () => {
     let now = Date.parse("2026-12-01T00:00:00Z");
     const { repository } = await newTestRepository(() => new Date(now));
-    const tools = createMcpNoteTools(repository, { allowPermanentDelete: false });
-    const search = async (toolArguments: Record<string, unknown>): Promise<any> => tools.find(({ name }) => name === "search_notes")!.run(toolArguments);
+    const { run } = toolsOfClient({ repository });
+    const search = (toolArguments: Record<string, unknown>) => run("search_notes", toolArguments);
     for (const [title, pinned] of [["1 日", true], ["2 日", false], ["3 日", false]] as const) {
       await repository.createNote({ title, pinned });
       now += 24 * 60 * 60 * 1_000;

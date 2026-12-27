@@ -7,8 +7,9 @@ import {
 } from "lucide-react";
 import { translate } from "../i18n/translate";
 import type { NoteToolPreview } from "../noteTools/noteTool";
+import { toolCallDescription } from "../noteTools/toolCallDescription";
 import type { AiToolActivity } from "./aiToolCalls";
-import { activityNoteId, activityStatusText, toolCallDescription } from "./aiToolActivityText";
+import { activityNoteId, activityStatusText } from "./aiToolActivityText";
 import { ICON_SIZE } from "../shared/iconSizes";
 
 const ICONS: Record<NoteToolPreview["kind"], LucideIcon> = {
@@ -34,6 +35,7 @@ const ICONS: Record<NoteToolPreview["kind"], LucideIcon> = {
   undoBulkChange: RotateCcw,
   exportNotes: FileDown,
   importNotes: FileUp,
+  createBackup: FileDown,
   renameTag: Hash,
   checkTagRename: FileDiff,
   appendToNote: PencilLine,

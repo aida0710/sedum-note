@@ -5,17 +5,20 @@ import type { NoteRepository } from "../../core/notes/noteRepository";
 import { IMAGE_ALIGNMENTS, type ImageAlignment } from "../editor/imageResize";
 import { ATTACHMENT_HREF_PREFIX, type BodyExportContext, createMarkdownEscapeReducer, type MarkdownImportContext } from "./markdownDocument";
 
-export function markdownExportContextOf(repository: NoteRepository): BodyExportContext {
+// hidesNote は、メモはあるが見せていないかを返す（noteTools/noteToolRepository.ts）。
+type ExportedNoteSource = Pick<NoteRepository, "note"> & { hidesNote?: (noteId: string) => boolean };
+
+export function markdownExportContextOf(repository: ExportedNoteSource): BodyExportContext {
   return {
     attachmentHref: ({ id, width, align }) => `${ATTACHMENT_HREF_PREFIX}${id}${layoutQueryOf({ width, align })}`,
-    noteTitle: (noteId) => repository.note(noteId)?.content.title ?? null,
+    noteTitle: (noteId) => repository.note(noteId)?.content.title ?? (repository.hidesNote?.(noteId) ? HIDDEN_NOTE_TITLE : null),
     missingNoteTitle: MISSING_NOTE_TITLE,
     escapeReducer: createMarkdownEscapeReducer(),
   };
 }
 
 // 知らない ID と、ほかの形のリンクは添付にしない（リンクのまま残る）。
-export function markdownImportContextOf(repository: NoteRepository): MarkdownImportContext {
+export function markdownImportContextOf(repository: Pick<NoteRepository, "note" | "notes">): MarkdownImportContext {
   return {
     noteExists: (noteId) => repository.note(noteId) !== undefined,
     // 書き出したリンクを、そのまま返されたときに失わない。
@@ -35,6 +38,8 @@ export function markdownImportContextOf(repository: NoteRepository): MarkdownImp
 
 // 先のメモが無くなったリンクと埋め込みに書く名前。AI に渡す文なので、ツールの説明と同じ英語にする。
 const MISSING_NOTE_TITLE = "missing note";
+// 先のメモはあるが、使えるノートブックを絞ったクライアントには見せていないとき。
+const HIDDEN_NOTE_TITLE = "hidden note";
 
 // 写真の幅（px）と配置を、リンク先の後ろに書いた形（?width=320&align=left）。決めていないものは書かない。
 const DEFAULT_IMAGE_ALIGNMENT: ImageAlignment = "center";

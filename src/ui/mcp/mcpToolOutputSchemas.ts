@@ -49,7 +49,7 @@ const editedBody = (more: Record<string, Schema> = {}): Schema => resultOf({ ...
 
 // ツールの名前から。read_attachment は画像を返すことがあり、結果の形が 1 つに決まらないので載せない。
 export const MCP_TOOL_OUTPUT_SCHEMAS: Readonly<Record<string, Schema>> = {
-  search_notes: resultOf({ totalCount: COUNT, notes: listOf(resultOf({ ...NOTE, tags: listOf(TEXT), excerpt: TEXT })) }, NEXT_OFFSET),
+  search_notes: resultOf({ totalCount: COUNT, notes: listOf(resultOf({ ...NOTE, tags: listOf(TEXT) }, { excerpt: TEXT })) }, NEXT_OFFSET),
   get_note: resultOf({ ...NOTE, attachments: listOf(resultOf({ id: TEXT, fileName: TEXT, mimeType: TEXT, byteLength: COUNT })) }, { markdown: TEXT, text: TEXT, ...TEXT_PART, ...BODY_REVISION }),
   get_note_blocks: resultOf({
     noteId: TEXT, title: TEXT, ...BODY_REVISION, blockCount: COUNT,
@@ -103,5 +103,6 @@ export const MCP_TOOL_OUTPUT_SCHEMAS: Readonly<Record<string, Schema>> = {
   export_notes: resultOf({
     totalCount: COUNT, files: listOf(resultOf({ noteId: TEXT, path: TEXT, text: TEXT })), attachments: listOf(resultOf({ path: TEXT, attachmentId: TEXT, byteLength: COUNT })),
   }, NEXT_OFFSET),
+  create_backup: resultOf({ saved: FLAG, noteCount: COUNT, missingAttachmentCount: COUNT }),
   import_notes: resultOf({ noteCount: COUNT, notes: listOf(resultOf(NOTE)) }),
 };

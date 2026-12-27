@@ -8,10 +8,8 @@ import type { AiSettings } from "../../core/vault/aiSettings";
 import { describeError } from "../i18n/describeError";
 import { type AiAttachment, type AiChatMessage, type AiQuickRequest, withAnswerText, withToolActivity } from "./aiConversation";
 import { AiChatTurns } from "./aiChatTurns";
-import type { AiApprovalItem, RequestApproval } from "./aiToolCalls";
-
-// 利用者の答えを待っている承認。decide に、承認した呼び出しの ID を渡す。
-export type PendingAiApproval = { items: AiApprovalItem[]; decide: (approvedToolCallIds: ReadonlySet<string>) => void };
+import type { PendingToolApproval } from "../noteTools/toolApproval";
+import type { RequestApproval } from "./aiToolCalls";
 
 type AiChatTurnInput = {
   repository: NoteRepository;
@@ -32,7 +30,7 @@ export type AiChatTurn = {
   startingToolName: string | null;
   errorMessage: string | null;
   setErrorMessage: (message: string | null) => void;
-  pendingApproval: PendingAiApproval | null;
+  pendingApproval: PendingToolApproval | null;
   send: (text: string, attachments: AiAttachment[], quickRequest?: AiQuickRequest) => Promise<void>;
   // 失敗した発言を、同じ中身で送り直す。送り直せる発言が無ければ null（AI が何かを答えた・行ったあとの失敗では、
   // 送り直すと同じ操作を繰り返すので、送り直せない）。
@@ -47,7 +45,7 @@ export function useAiChatTurn({ repository, settings, messages, setMessages, sav
   const [running, setRunning] = useState(false);
   const [startingToolName, setStartingToolName] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [pendingApproval, setPendingApproval] = useState<PendingAiApproval | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<PendingToolApproval | null>(null);
   const [failedTurn, setFailedTurn] = useState<FailedTurn | null>(null);
   const controller = useRef<AbortController | null>(null);
   // 会話の途中で設定を変えたら、次のツールの呼び出しから効かせる。

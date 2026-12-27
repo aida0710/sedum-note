@@ -14,7 +14,7 @@ import { appendMarkdownToBody } from "../markdown/appendMarkdown";
 import { useDialogs } from "../shared/DialogProvider";
 import { isMenuOpen } from "../shared/escapeOwners";
 import { isImeKeyEvent } from "../shared/imeKeyEvent";
-import { AiApprovalCard } from "./AiApprovalCard";
+import { ToolApprovalCard } from "../noteTools/ToolApprovalCard";
 import { type ActiveNoteEditor, type SavedChat, useAiChatSession } from "./aiChatSession";
 import { AiChatMessageView, type AnswerActions } from "./AiChatMessageView";
 import { AI_QUICK_REQUESTS, type AiAttachment, type AiQuickRequest } from "./aiConversation";
@@ -196,7 +196,7 @@ export function AiChat({ repository, notes, onClose, onOpenAiSettings, onOpenNot
             noteExists={importContext.noteExists} displayTitleOf={(noteId) => displayTitleOfNoteId(repository, noteId)} onOpenNote={onOpenNote} onOpenAiSettings={onOpenAiSettings} />
         ))}
         {startingToolName && <p className="hint ai-tool-starting">{translate("ai.tool.starting")}</p>}
-        {pendingApproval && <AiApprovalCard key={pendingApproval.items[0]?.toolCallId} approval={pendingApproval} />}
+        {pendingApproval && <ToolApprovalCard key={pendingApproval.items[0]?.toolCallId} approval={pendingApproval} />}
         {errorMessage && <div className="form-error" role="alert">{errorMessage}</div>}
         {/* 送るのに失敗したとき（API キーが違う、つながらない、モデルが無い）は、直す所と、送り直す手段を添える。 */}
         {errorMessage && retry && (

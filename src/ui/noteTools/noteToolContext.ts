@@ -2,16 +2,17 @@
 
 import type { LiveNote, LiveNotebook } from "../../core/notes/noteRecords";
 import { propertiesOfNote, type PropertyValue } from "../../core/notes/noteProperties";
-import type { NoteRepository } from "../../core/notes/noteRepository";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 import { bodyToMarkdown } from "../markdown/markdownDocument";
 import { markdownExportContextOf, markdownImportContextOf } from "../markdown/repositoryMarkdownContext";
 import { NoteToolError, type ToolArguments } from "./noteTool";
+import type { NoteToolRepository } from "./noteToolRepository";
 import { translate } from "../i18n/translate";
 import { optionalString, requiredString } from "./toolArguments";
 
 const NOTE_IN_TRASH_WARNING = "this note is in the trash, so the user does not see it in the app until restore_notes_from_trash brings it back";
 
-export function createNoteToolContext(repository: NoteRepository) {
+export function createNoteToolContext(repository: NoteToolRepository, { includesExcerpts }: { includesExcerpts: boolean }) {
   const exportContext = markdownExportContextOf(repository);
   const noteOf = (toolArguments: ToolArguments, name = "noteId"): LiveNote => {
     const note = repository.note(requiredString(toolArguments, name));
@@ -81,6 +82,9 @@ export function createNoteToolContext(repository: NoteRepository) {
   const trashWarnings = (note: LiveNote): string[] => (repository.note(note.id)?.content.trashedAt ? [NOTE_IN_TRASH_WARNING] : []);
   return {
     repository,
+    includesExcerpts,
+    // 結果の一覧に出す、メモの名前。題が無ければ本文の 1 行目（本文の抜き書きを見せないときは、題だけ）。
+    listedTitle: (note: LiveNote): string => (includesExcerpts ? titleOrFirstLine(note) : note.content.title),
     noteOf,
     notebookOf,
     notebookIdArgument,
