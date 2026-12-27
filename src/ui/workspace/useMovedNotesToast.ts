@@ -1,10 +1,10 @@
-// メモをドラッグして別の一覧へ動かしたあとの知らせ。どこへ動かしたかを伝え、すぐ取り消せるようにする
+// メモを別の一覧へ動かしたあとの知らせ。どこへ動かしたかを伝え、すぐ取り消せるようにする
 //（ゴミ箱へ落としたときの useTrashWithUndo と同じ形）。
 
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
 import { useToast } from "../shared/ToastProvider";
-import type { MovedNotes, NoteMoveDestination } from "./noteDrag";
+import type { MovedNotes, NoteMoveDestination } from "./moveNotesToView";
 import { displayTitleOfNoteId } from "../shared/noteDisplayTitle";
 
 function destinationNameOf(repository: NoteRepository, destination: NoteMoveDestination): string {

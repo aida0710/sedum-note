@@ -4,7 +4,7 @@
 
 import { buildNotebookTree, type NotebookTreeNode } from "../../core/notes/noteQueries";
 import type { LiveNotebook } from "../../core/notes/noteRecords";
-import { containsAllWords, searchWordsOf } from "../shared/searchWords";
+import { containsAllWords, searchWordsOf } from "./searchWords";
 
 export type NotebookTreeRow = {
   notebook: LiveNotebook;

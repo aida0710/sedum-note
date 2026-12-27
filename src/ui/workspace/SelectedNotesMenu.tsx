@@ -1,7 +1,7 @@
 // 左の列で複数のメモを選んでいるときに、選んだメモの 1 つを右クリックすると出るメニュー。
-// 選んだメモをまとめてゴミ箱に入れる（ゴミ箱の中では元に戻す）か、選択を外す。
+// 選んだメモをまとめてノートブックへ移すか、ゴミ箱に入れる（ゴミ箱の中では元に戻す）。選択を外すこともできる。
 
-import { RotateCcw, Trash2, X } from "lucide-react";
+import { FolderInput, RotateCcw, Trash2, X } from "lucide-react";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { translate } from "../i18n/translate";
 import { PopupMenu } from "../shared/PopupMenu";
@@ -15,10 +15,12 @@ type SelectedNotesMenuProps = {
   // 右クリックした行がゴミ箱の中か。ゴミ箱の中なら、まとめて元に戻す。
   inTrash: boolean;
   repository: NoteRepository;
+  // 移動先を選ぶダイアログ（MoveNotesDialog）を開く。
+  onMoveToNotebook: (noteIds: string[]) => void;
   onClose: () => void;
 };
 
-export function SelectedNotesMenu({ anchor, noteIds, inTrash, repository, onClose }: SelectedNotesMenuProps) {
+export function SelectedNotesMenu({ anchor, noteIds, inTrash, repository, onMoveToNotebook, onClose }: SelectedNotesMenuProps) {
   const moveToTrash = useTrashWithUndo(repository);
   // 選んだあとで消えたメモや、もうゴミ箱にある・無いメモは除く。
   const targetIds = noteIds.filter((noteId) => {
@@ -29,6 +31,11 @@ export function SelectedNotesMenu({ anchor, noteIds, inTrash, repository, onClos
     onClose();
     resetNoteSelection();
     void action();
+  };
+  // 選択は、移動先を選んだときに外す（選ばずにダイアログを閉じたら、選んだままにする）。
+  const chooseNotebook = () => {
+    onClose();
+    onMoveToNotebook(targetIds);
   };
   // 戻し終えてから 1 回だけ左の列へ知らせる（1 件ごとだと、件数の 2 乗の時間がかかる）。
   const restoreAll = () => repository.holdChangeNotifications(async () => {
@@ -41,6 +48,11 @@ export function SelectedNotesMenu({ anchor, noteIds, inTrash, repository, onClos
       {inTrash && (
         <button className="menu-item" role="menuitem" onClick={choose(restoreAll)}>
           <RotateCcw size={ICON_SIZE.row} />{translate("sidebar.restoreSelected", { count: targetIds.length })}
+        </button>
+      )}
+      {!inTrash && (
+        <button className="menu-item" role="menuitem" onClick={chooseNotebook}>
+          <FolderInput size={ICON_SIZE.row} />{translate("sidebar.moveSelectedToNotebook", { count: targetIds.length })}
         </button>
       )}
       <button className="menu-item" role="menuitem" onClick={choose(() => undefined)}><X size={ICON_SIZE.row} />{translate("sidebar.clearSelection")}</button>

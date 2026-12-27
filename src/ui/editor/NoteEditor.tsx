@@ -41,7 +41,7 @@ import { NoteActionsMenu } from "./NoteActionsMenu";
 import { NoteExportDialog } from "./NoteExportDialog";
 import { noteMenuShortcutKeys } from "./noteMenuShortcutKeys";
 import { NoteHistoryDialog } from "./NoteHistoryDialog";
-import { MoveNoteToNotebookDialog } from "./MoveNoteToNotebookDialog";
+import { NotebookPickerDialog } from "../shared/NotebookPickerDialog";
 import { NotePicker } from "./NotePicker";
 import { BlockPicker } from "./BlockPicker";
 import { deleteCapturedPhotos } from "../platform/capturedPhotos";
@@ -513,7 +513,8 @@ export function NoteEditor({ note, notebooks, backlinks, repository, isMobile, o
           onExport={(format) => { setChoosingExportFormat(false); void exportNote.run({ notes: [note], format }); }} />
       )}
       {movingToNotebook && (
-        <MoveNoteToNotebookDialog note={note} notebooks={notebooks} repository={repository} onClose={() => setMovingToNotebook(false)} />
+        <NotebookPickerDialog notebooks={notebooks} currentNotebookId={note.content.notebookId} repository={repository}
+          onPick={(notebookId) => void repository.updateNote(note.id, { notebookId })} onClose={() => setMovingToNotebook(false)} />
       )}
       {dueTarget === "note" && (
         <DueDateDialog title={translate("due.dialogTitleNote")} dueAt={note.content.dueAt} onClose={() => setDueTarget(null)}

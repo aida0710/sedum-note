@@ -164,6 +164,7 @@ export const japaneseMessages = {
   "sidebar.noSearchResults": "「{query}」に一致するメモはありません",
   "sidebar.draggedNotes": "{count}件のメモ",
   "sidebar.trashSelected": "選択した{count}件をゴミ箱に移動",
+  "sidebar.moveSelectedToNotebook": "選択した{count}件をノートブックへ移動",
   "sidebar.restoreSelected": "選択した{count}件を復元",
   "sidebar.clearSelection": "選択を解除",
   "sidebar.untitled": "無題のメモ",

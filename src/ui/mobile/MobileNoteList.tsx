@@ -7,7 +7,7 @@ import type { NoteSummary, NoteView } from "../../core/notes/noteQueries";
 import type { LiveNotebook } from "../../core/notes/noteRecords";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { useAttachmentUrl } from "../editor/attachmentReader";
-import { notebookTreeRows } from "../editor/notebookTreeRows";
+import { notebookTreeRows } from "../shared/notebookTreeRows";
 import { translate } from "../i18n/translate";
 import { UnsyncedRecordsContext } from "../session/useRepositorySnapshot";
 import { formatShortDate } from "../shared/formatTime";
