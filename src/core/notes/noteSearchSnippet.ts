@@ -24,9 +24,11 @@ function singleLine(text: string): string {
 // 本文で当たらなければ（題だけで当たった、言葉が無い）null。
 export function searchSnippetOf(plainText: string, words: readonly string[], length: SnippetLength = ONE_LINE): SearchSnippet | null {
   const found = findFirstFoldedWord(plainText, words);
-  if (found === null) {
-    return null;
-  }
+  return found === null ? null : snippetAround(plainText, found, length);
+}
+
+// 当たった所（found）と、その前後の文。
+export function snippetAround(plainText: string, found: { index: number; length: number }, length: SnippetLength): SearchSnippet {
   const start = Math.max(0, found.index - length.before);
   const end = Math.min(plainText.length, found.index + found.length + length.after);
   return {
