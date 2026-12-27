@@ -8,6 +8,8 @@ import { NoteToolError, type ToolArguments } from "./noteTool";
 import { translate } from "../i18n/translate";
 import { optionalString, requiredString } from "./toolArguments";
 
+const NOTE_IN_TRASH_WARNING = "this note is in the trash, so the user does not see it in the app until restore_note_from_trash brings it back";
+
 export function createNoteToolContext(repository: NoteRepository) {
   const exportContext = markdownExportContextOf(repository);
   const noteOf = (toolArguments: ToolArguments): LiveNote => {
@@ -53,6 +55,8 @@ export function createNoteToolContext(repository: NoteRepository) {
   });
   // 変えたあとのメモ（無ければ変える前のもの）を、結果の形にする。
   const describeNoteAfterChange = (note: LiveNote) => describeNote(repository.note(note.id) ?? note);
+  // ゴミ箱のメモも変えられるが、利用者からは見えない所なので、AI に知らせる。
+  const trashWarnings = (note: LiveNote): string[] => (repository.note(note.id)?.content.trashedAt ? [NOTE_IN_TRASH_WARNING] : []);
   return {
     repository,
     noteOf,
@@ -61,6 +65,7 @@ export function createNoteToolContext(repository: NoteRepository) {
     notebookName,
     describeNote,
     describeNoteAfterChange,
+    trashWarnings,
     markdownOf: (note: LiveNote) => bodyToMarkdown(note.body, exportContext),
     exportContext,
     importContext: markdownImportContextOf(repository),

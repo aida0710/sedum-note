@@ -1,5 +1,5 @@
-// 開いている会話の、AI とのやり取りを進める（画面によらない部分）。送った形（つなぎ先ごとの入れ物）と、AI に渡した
-// 本文の控えを、会話を開いている間だけ持ち、発言ごとにループ（aiAgentLoop.ts）を回す。
+// 開いている会話の、AI とのやり取りを進める（画面によらない部分）。送った形（つなぎ先ごとの入れ物）を、会話を開いている
+// 間だけ持ち、発言ごとにループ（aiAgentLoop.ts）を回す。
 // つなぎ先（種類・モデル・キー・URL）が変わったときと、残した会話を開き直したときは、送った形を文だけの会話から
 // 作り直す（Claude の thinking ブロックは、作り直した会話では使えないため入れない）。
 
@@ -9,7 +9,8 @@ import { bodyToMarkdown } from "../markdown/markdownDocument";
 import { markdownExportContextOf } from "../markdown/repositoryMarkdownContext";
 import type { NoteTool } from "../noteTools/noteTool";
 import { type AgentTurnOutcome, runAgentTurn } from "./aiAgentLoop";
-import { AiKnownNoteBodies, createChatNoteTools } from "./aiChatNoteTools";
+import { bodyRevisionOf } from "../noteTools/bodyRevision";
+import { createChatNoteTools } from "./aiChatNoteTools";
 import { type AiChatMessage, type ReadNoteForAi, SYSTEM_PROMPT, textMessagesOf, userMessageContent } from "./aiConversation";
 import { type AiToolActivity, createToolCallRunner, type RequestApproval } from "./aiToolCalls";
 import type { AiTextMessage, AiTranscript } from "./aiTranscript";
@@ -36,7 +37,7 @@ function createTranscript(connection: AiConnection, tools: NoteTool[], previousM
 }
 
 // 開いている会話の、送った形と、それに結び付いたもの。
-type OpenedTranscript = { connection: AiConnection; transcript: AiTranscript; knownBodies: AiKnownNoteBodies; tools: NoteTool[] };
+type OpenedTranscript = { connection: AiConnection; transcript: AiTranscript; tools: NoteTool[] };
 
 export type AiTurnInput = {
   settings: AiSettings;
@@ -67,7 +68,7 @@ export class AiChatTurns {
 
   async runTurn(input: AiTurnInput): Promise<AgentTurnOutcome> {
     const opened = this.#openedFor(connectionOf(input.settings), input.previousMessages);
-    opened.transcript.addUserMessage(userMessageContent(input.message, this.#readNoteFor(opened.knownBodies)));
+    opened.transcript.addUserMessage(userMessageContent(input.message, this.#readNote));
     const runToolCalls = createToolCallRunner({ tools: opened.tools, permissions: input.permissions, requestApproval: input.requestApproval, onActivity: input.onActivity });
     return runAgentTurn({ transcript: opened.transcript, runToolCalls, onText: input.onText, onToolCallStart: input.onToolCallStart, signal: input.signal });
   }
@@ -76,24 +77,17 @@ export class AiChatTurns {
     if (this.#opened && sameConnection(this.#opened.connection, connection)) {
       return this.#opened;
     }
-    const knownBodies = new AiKnownNoteBodies();
-    const tools = createChatNoteTools(this.#repository, knownBodies);
-    const transcript = createTranscript(connection, tools, textMessagesOf(previousMessages, this.#readNoteFor(knownBodies)));
-    this.#opened = { connection, transcript, knownBodies, tools };
+    const tools = createChatNoteTools(this.#repository);
+    const transcript = createTranscript(connection, tools, textMessagesOf(previousMessages, this.#readNote));
+    this.#opened = { connection, transcript, tools };
     return this.#opened;
   }
 
-  // 添えたメモの今の題と本文を読み、AI に渡した本文として控える。
-  #readNoteFor(knownBodies: AiKnownNoteBodies): ReadNoteForAi {
-    const exportContext = markdownExportContextOf(this.#repository);
-    return (noteId) => {
-      const note = this.#repository.note(noteId);
-      if (!note) {
-        return null;
-      }
-      const markdown = bodyToMarkdown(note.body, exportContext);
-      knownBodies.remember(noteId, markdown);
-      return { title: note.content.title, markdown };
-    };
-  }
+  // 添えたメモの、今の題と本文を読む。
+  readonly #readNote: ReadNoteForAi = (noteId) => {
+    const note = this.#repository.note(noteId);
+    return note
+      ? { title: note.content.title, markdown: bodyToMarkdown(note.body, markdownExportContextOf(this.#repository)), bodyRevision: bodyRevisionOf(note.body) }
+      : null;
+  };
 }

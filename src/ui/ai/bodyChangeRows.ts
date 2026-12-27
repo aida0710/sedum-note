@@ -44,16 +44,16 @@ export function bodyChangeRows(proposal: BodyChangeProposal): BodyChangeRow[] {
   const rows: BodyChangeRow[] = [];
   let oldBlockIndex = 0;
   const pushCollapsedUntil = (oldBlockEnd: number) => {
-    const lineCount = linesOfBlocks(proposal.baseBlocks.slice(oldBlockIndex, oldBlockEnd)).length;
+    const lineCount = linesOfBlocks(proposal.oldBlocks.slice(oldBlockIndex, oldBlockEnd)).length;
     if (lineCount > 0) {
       rows.push({ kind: "collapsed", lineCount });
     }
   };
   for (const hunk of proposal.hunks) {
     pushCollapsedUntil(hunk.oldStart);
-    rows.push(...changedRows(linesOfBlocks(proposal.baseBlocks.slice(hunk.oldStart, hunk.oldEnd)), linesOfBlocks(proposal.newBlockMarkdowns.slice(hunk.newStart, hunk.newEnd))));
+    rows.push(...changedRows(linesOfBlocks(proposal.oldBlocks.slice(hunk.oldStart, hunk.oldEnd)), linesOfBlocks(proposal.newBlocks.slice(hunk.newStart, hunk.newEnd))));
     oldBlockIndex = hunk.oldEnd;
   }
-  pushCollapsedUntil(proposal.baseBlocks.length);
+  pushCollapsedUntil(proposal.oldBlocks.length);
   return rows;
 }

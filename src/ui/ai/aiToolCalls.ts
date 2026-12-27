@@ -101,7 +101,8 @@ export function createToolCallRunner({ tools, permissions, requestApproval, onAc
       return unprepared(call, "denied", `the user does not allow this kind of operation (${tool.category}) in the app's settings`);
     }
     try {
-      return { call, prepared: await tool.prepare(call.input), asks: permission === "ask" };
+      const prepared = await tool.prepare(call.input);
+      return { call, prepared, asks: permission === "ask" && !prepared.changesNothing };
     } catch (error) {
       return unprepared(call, "failed", messageOf(error));
     }

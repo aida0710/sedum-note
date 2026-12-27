@@ -958,6 +958,7 @@ export const japaneseMessages = {
   "ai.tool.field.bookmarked": "お気に入り",
   "ai.tool.appendToNote": "「{title}」の末尾に{count}文字を追加",
   "ai.tool.replaceNoteBody": "「{title}」の本文を編集",
+  "ai.tool.checkBodyChange": "「{title}」の本文の変更案を確認",
   "ai.tool.moveNoteToTrash": "「{title}」をゴミ箱に移動",
   "ai.tool.restoreNoteFromTrash": "「{title}」を復元",
   "ai.tool.deleteNotePermanently": "「{title}」を完全に削除する",

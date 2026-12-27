@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { BodyChangeProposal } from "../noteTools/noteBodyChange";
 import { bodyChangeRows } from "./bodyChangeRows";
 
-const proposal = (baseBlocks: string[], newBlockMarkdowns: string[], hunks: BodyChangeProposal["hunks"]): BodyChangeProposal => ({
-  baseBlocks, blockIndexes: baseBlocks.map((_, index) => index), newBlocks: [], newBlockMarkdowns, hunks,
+const proposal = (oldBlocks: string[], newBlocks: string[], hunks: BodyChangeProposal["hunks"]): BodyChangeProposal => ({
+  baseRevision: "", newDocument: { type: "doc" }, isChanged: true, oldBlocks, newBlocks, hunks,
+  losses: { removedAttachments: [], lostFormatting: [], removedBlockIds: [] }, problems: [],
 });
 
 describe("承認のカードの差分の行", () => {

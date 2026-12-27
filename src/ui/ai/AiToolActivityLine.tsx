@@ -1,7 +1,7 @@
 // AI の答えの中の、ツールの呼び出しの 1 行（「『沖縄』で検索（12 件）」「『旅行の計画』を読む」）。
 // 対象のメモがあれば、押すとそのメモを開く。
 
-import { FilePlus, FileText, FolderPen, FolderPlus, FolderX, List, type LucideIcon, PencilLine, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
+import { FileDiff, FilePlus, FileText, FolderPen, FolderPlus, FolderX, List, type LucideIcon, PencilLine, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
 import { translate } from "../i18n/translate";
 import type { NoteToolPreview } from "../noteTools/noteTool";
 import type { AiToolActivity } from "./aiToolCalls";
@@ -17,6 +17,7 @@ const ICONS: Record<NoteToolPreview["kind"], LucideIcon> = {
   updateNote: PencilLine,
   appendToNote: PencilLine,
   replaceNoteBody: PencilLine,
+  checkBodyChange: FileDiff,
   moveNoteToTrash: Trash2,
   restoreNoteFromTrash: RotateCcw,
   deleteNotePermanently: Trash2,

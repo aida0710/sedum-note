@@ -1,6 +1,9 @@
 // 読むだけのツール（メモを探す・読む、ノートブックとタグの一覧）。
 
 import { buildNotebookTree, countTags, notebookNamesLookup, selectNotes, summarizeNote, type NoteView } from "../../core/notes/noteQueries";
+import { bodyPlainText } from "../../core/notes/bodyText";
+import type { LiveNote } from "../../core/notes/noteRecords";
+import { bodyRevisionOf } from "./bodyRevision";
 import { ATTACHMENT_HREF_PREFIX } from "../markdown/markdownDocument";
 import { ALWAYS_CURRENT, type NoteTool } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
@@ -11,8 +14,16 @@ import { titleOrFirstLine } from "../../core/notes/noteTitles";
 const SNIPPET_LENGTH = 200;
 const SEARCH_LIMIT = { minimum: 1, maximum: 200, fallback: 30 };
 
+const BODY_FORMATS = ["markdown", "text"] as const;
+type BodyFormat = (typeof BODY_FORMATS)[number];
+
 export function noteReadTools(context: NoteToolContext): NoteTool[] {
   const { repository, noteOf, describeNote, markdownOf, notebookName } = context;
+  const bodyOf = (note: LiveNote, format: BodyFormat, range: BodyRange) => {
+    const { part, ...rest } = bodyPartOf(format === "text" ? bodyPlainText(note.body) : markdownOf(note), range);
+    const isWhole = rest.totalCharacters === undefined;
+    return { [format]: part, ...rest, ...(format === "markdown" && isWhole ? { bodyRevision: bodyRevisionOf(note.body) } : {}) };
+  };
   return [
     {
       name: "search_notes",
@@ -53,11 +64,12 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
     {
       name: "get_note",
       title: "Read a note",
-      description: `Returns a note with its body as Markdown. Attachments appear as links to ${ATTACHMENT_HREF_PREFIX}<id>; keep those links unchanged when writing the body back so the attachments stay in the note. A long body can come back in parts: when truncated is true, call again with offset set to nextOffset.`,
+      description: `Returns a note with its body as Markdown. Attachments appear as links to ${ATTACHMENT_HREF_PREFIX}<id> (an image can carry its layout, as in ?width=320&align=left); keep those links unchanged when writing the body back so the attachments stay in the note. In the Markdown a backslash before a symbol, and &amp; &lt; &gt;, are escapes, not part of the text; to quote a password, a file name or code exactly, read it with format "text". bodyRevision identifies the body you read, and the tools that rewrite the body need it; it comes only with the whole Markdown body. A long body can come back in parts: when truncated is true, call again with offset set to nextOffset.`,
       category: "read",
       destructiveHint: false,
       inputSchema: objectSchema({
         ...NOTE_ID_PROPERTY,
+        format: { type: "string", enum: BODY_FORMATS, description: "markdown (default), or text: the characters exactly as the user sees them, without formatting or links" },
         offset: { type: "integer", description: "Where to start reading the body, in characters (default 0)" },
         maxCharacters: { type: "integer", description: "The most characters of the body to return (default: the whole body)" },
       }, ["noteId"]),
@@ -68,7 +80,7 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
         return {
           preview: { kind: "readNote", noteId: note.id, title: titleOrFirstLine(note) },
           isCurrent: ALWAYS_CURRENT,
-          run: async () => ({ ...describeNote(note), ...bodyPartOf(markdownOf(note), { offset, maxCharacters }), attachments: note.content.attachments }),
+          run: async () => ({ ...describeNote(note), ...bodyOf(note, toolArguments.format === "text" ? "text" : "markdown", { offset, maxCharacters }), attachments: note.content.attachments }),
         };
       },
     },
@@ -111,14 +123,17 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
   ];
 }
 
-// 本文のうち、offset から maxCharacters 字まで。全体を返すときは markdown だけ（MCP の今までの結果と同じ形）。
-// 一部だけを返すときは、全体の長さと、続きがあれば次に読む位置を添える。
-export function bodyPartOf(markdown: string, { offset, maxCharacters }: { offset: number; maxCharacters: number }) {
-  const part = markdown.slice(offset, offset + maxCharacters);
+type BodyRange = { offset: number; maxCharacters: number };
+type BodyPart = { part: string; offset?: number; totalCharacters?: number; truncated?: boolean; nextOffset?: number };
+
+// 本文のうち、offset から maxCharacters 字まで。全体を返すときは part だけ。一部だけを返すときは、全体の長さと、続きがあれば次に
+// 読む位置を添える。
+function bodyPartOf(bodyText: string, { offset, maxCharacters }: BodyRange): BodyPart {
+  const part = bodyText.slice(offset, offset + maxCharacters);
   const nextOffset = offset + part.length;
-  if (offset === 0 && nextOffset >= markdown.length) {
-    return { markdown };
+  if (offset === 0 && nextOffset >= bodyText.length) {
+    return { part };
   }
-  const truncated = nextOffset < markdown.length;
-  return { markdown: part, offset, totalCharacters: markdown.length, truncated, ...(truncated ? { nextOffset } : {}) };
+  const truncated = nextOffset < bodyText.length;
+  return { part, offset, totalCharacters: bodyText.length, truncated, ...(truncated ? { nextOffset } : {}) };
 }

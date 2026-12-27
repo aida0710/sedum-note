@@ -11,9 +11,10 @@ function sentText(content: SentContent): string {
   return typeof content === "string" ? content : content.flatMap((block) => (block.type === "text" ? [String(block.text)] : [])).join("\n\n");
 }
 
-// 送った発言の中の、添えたメモの ID（<note id="…">）。
-function attachedNoteId(body: ChatRequestBody): string {
-  return /<note id=\\?"([0-9a-f]{32})/.exec(JSON.stringify(body.messages))![1]!;
+// 送った発言の中の、添えたメモの ID と本文の版（<note id="…" … bodyRevision="…">）。
+function attachedNote(body: ChatRequestBody): { noteId: string; bodyRevision: string } {
+  const [, noteId, bodyRevision] = /<note id=\\?"([0-9a-f]{32})\\?" title=\\?"[^"]*" bodyRevision=\\?"([0-9a-f]+)/.exec(JSON.stringify(body.messages))!;
+  return { noteId: noteId!, bodyRevision: bodyRevision! };
 }
 
 // 送った会話の中の、最後のツールの結果。
@@ -527,10 +528,10 @@ async function openChatOnFruitNote(page: Page): Promise<void> {
   await saveAiSettingsAndOpenChat(page, "果物");
 }
 
-// 果物のメモの本文の直し（replace_note_body）。添えたメモの ID を、届いた要求から読む。
+// 果物のメモの本文の直し（replace_note_body）。添えたメモの ID と本文の版を、届いた要求から読む。
 const fruitEdit = (id: string) => (body: ChatRequestBody): ToolAnswer => ({
   text: "誤字を直します。",
-  toolCalls: [{ id, name: "replace_note_body", input: { noteId: attachedNoteId(body), markdown: "りんご\n\nバナナ\n\nみかん\n\nぶどう" } }],
+  toolCalls: [{ id, name: "replace_note_body", input: { ...attachedNote(body), markdown: "りんご\n\nバナナ\n\nみかん\n\nぶどう" } }],
 });
 const approvalCard = (page: Page) => chat(page).getByRole("group", { name: "承認を待っている操作" });
 
@@ -631,7 +632,7 @@ test("承認を待つ間にメモを書き換えると、その変更は行わ�
     fruitEdit("toolu_first"),
     "書き換えられたので、直しませんでした。",
     fruitEdit("toolu_auto"),
-    (body) => ({ text: "", toolCalls: [{ id: "toolu_trash", name: "move_note_to_trash", input: { noteId: attachedNoteId(body) } }] }),
+    (body) => ({ text: "", toolCalls: [{ id: "toolu_trash", name: "move_note_to_trash", input: { noteId: attachedNote(body).noteId } }] }),
     "やめておきます。",
   ]);
   await openChatOnFruitNote(page);
@@ -694,7 +695,10 @@ test("開いていないメモも、検索して読み、差分を承認して�
       tripNoteId = (JSON.parse(String(lastToolResults(body)[0]!.content)) as { notes: Array<{ noteId: string }> }).notes[0]!.noteId;
       return { text: "", toolCalls: [{ id: "toolu_read", name: "get_note", input: { noteId: tripNoteId } }] };
     },
-    () => ({ text: "", toolCalls: [{ id: "toolu_edit", name: "replace_note_body", input: { noteId: tripNoteId, markdown: "沖縄は 8 月 3 日に出発\n\n日焼け止めを持つ" } }] }),
+    (body) => {
+      const { bodyRevision } = JSON.parse(String(lastToolResults(body)[0]!.content)) as { bodyRevision: string };
+      return { text: "", toolCalls: [{ id: "toolu_edit", name: "replace_note_body", input: { noteId: tripNoteId, markdown: "沖縄は 8 月 3 日に出発\n\n日焼け止めを持つ", bodyRevision } }] };
+    },
     "直しました。",
   ]);
   await startLocalVault(page);
@@ -724,7 +728,7 @@ test("開いていないメモも、検索して読み、差分を承認して�
 
 test("承認を待っている間に止めると、何も変えずに止まり、次の発言では止めた呼び出しの結果を AI に返す。thinking ブロックは署名ごと送り返す", async ({ page }) => {
   const requests = await mockClaudeApi(page, [
-    (body) => ({ text: "直します。", thinking: true, toolCalls: [{ id: "toolu_stopped", name: "replace_note_body", input: { noteId: attachedNoteId(body), markdown: "ちがう本文" } }] }),
+    (body) => ({ text: "直します。", thinking: true, toolCalls: [{ id: "toolu_stopped", name: "replace_note_body", input: { ...attachedNote(body), markdown: "ちがう本文" } }] }),
     "わかりました。",
   ]);
   await openChatOnFruitNote(page);
@@ -761,9 +765,9 @@ test("AI が本文をそのまま返したブロックは、Markdown に出し�
       return;
     }
     const sent = sentText(body.messages[body.messages.length - 1]!.content);
-    const noteMarkdown = /<note id="[0-9a-f]{32}" title="[^"]*" open="true">\n([\s\S]*?)\n<\/note>/.exec(sent)![1]!;
+    const noteMarkdown = /<note id="[0-9a-f]{32}" title="[^"]*" bodyRevision="[0-9a-f]+" open="true">\n([\s\S]*?)\n<\/note>/.exec(sent)![1]!;
     await route.fulfill({ contentType: "text/event-stream", headers: { "access-control-allow-origin": "*" },
-      body: claudeStreamBody({ text: "", toolCalls: [{ id: "toolu_echo", name: "replace_note_body", input: { noteId: attachedNoteId(body), markdown: `${noteMarkdown}\n\nぶどう` } }] }) });
+      body: claudeStreamBody({ text: "", toolCalls: [{ id: "toolu_echo", name: "replace_note_body", input: { ...attachedNote(body), markdown: `${noteMarkdown}\n\nぶどう` } }] }) });
   });
   await startLocalVault(page);
   await createNoteOnDesktop(page, "いろいろなブロック");

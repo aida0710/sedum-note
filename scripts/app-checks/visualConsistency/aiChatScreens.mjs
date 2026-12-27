@@ -37,8 +37,8 @@ function claudeStream({ text, toolCalls = [] }) {
 // 発言に添えたメモ（src/ui/ai/aiConversation.ts の <note> の形）の ID と本文。
 function attachedNote(messages) {
   const texts = messages.flatMap((message) => (typeof message.content === "string" ? [message.content] : message.content.filter((block) => block.type === "text").map((block) => block.text)));
-  const match = /<note id="([0-9a-f]{32})"[^>]*>\n([\s\S]*?)\n<\/note>/.exec(texts.join("\n"));
-  return match ? { id: match[1], markdown: match[2] } : null;
+  const match = /<note id="([0-9a-f]{32})"[^>]* bodyRevision="([0-9a-f]+)"[^>]*>\n([\s\S]*?)\n<\/note>/.exec(texts.join("\n"));
+  return match ? { id: match[1], bodyRevision: match[2], markdown: match[3] } : null;
 }
 
 // 1 回目の発言には要約を、2 回目には本文の差し替え（承認のカードが出る）を返す。差し替えを許可したあと、結果を受け取った
@@ -58,7 +58,7 @@ export async function routeFakeClaude(page, answers = DEFAULT_FAKE_ANSWERS) {
     const note = attachedNote(route.request().postDataJSON().messages);
     const editedMarkdown = typeof answers.editedMarkdown === "function" ? answers.editedMarkdown(note?.markdown ?? "") : answers.editedMarkdown;
     const answer = answered === 1 ? { text: answers.summary }
-      : answered === 2 ? { text: answers.editText, toolCalls: [{ id: "toolu_edit", name: "replace_note_body", input: { noteId: note?.id, markdown: editedMarkdown } }] }
+      : answered === 2 ? { text: answers.editText, toolCalls: [{ id: "toolu_edit", name: "replace_note_body", input: { noteId: note?.id, bodyRevision: note?.bodyRevision, markdown: editedMarkdown } }] }
       : { text: answers.editDoneText };
     return route.fulfill({ contentType: "text/event-stream", headers: CORS_HEADERS, body: claudeStream(answer) });
   });

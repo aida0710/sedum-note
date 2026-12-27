@@ -29,7 +29,7 @@ export type NoteToolPreview =
   | { kind: "createNote"; title: string; notebookName: string; characterCount: number }
   | { kind: "updateNote"; noteId: string; title: string; changes: Array<{ field: "title" | "notebook" | "pinned" | "bookmarked"; before: string; after: string }> }
   | { kind: "appendToNote"; noteId: string; title: string; characterCount: number }
-  | { kind: "replaceNoteBody"; noteId: string; title: string }
+  | { kind: "replaceNoteBody" | "checkBodyChange"; noteId: string; title: string }
   | { kind: "moveNoteToTrash" | "restoreNoteFromTrash" | "deleteNotePermanently"; noteId: string; title: string }
   | { kind: "createNotebook"; name: string; parentName: string | null }
   | { kind: "renameNotebook"; notebookId: string; before: string; after: string }
@@ -39,6 +39,8 @@ export type PreparedNoteToolCall = {
   preview: NoteToolPreview;
   // 本文の差分の案（replace_note_body だけ）。承認のカードで、変わるブロックの前と後を見せるのに使う。会話には残さない。
   bodyChange?: BodyChangeProposal;
+  // 変えるツールの呼び出しだが、試すだけで何も変えない（dryRun）。
+  changesNothing?: boolean;
   // 準備したあとで、対象が変わっていないか。変わっていたら run しない（本文の差分の案など、準備のときの中身に頼る呼び出し）。
   isCurrent: () => boolean;
   // 実際に行い、呼び出し側へ返す結果（JSON にできる値）を返す。
