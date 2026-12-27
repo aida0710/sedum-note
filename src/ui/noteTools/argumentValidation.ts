@@ -33,8 +33,8 @@ function closestName(name: string, candidates: string[]): string | null {
   return best && best.similarity >= MIN_NAME_SIMILARITY ? best.candidate : null;
 }
 
-// name は、文の主語にする引数の名前（ツールの引数の全体なら空）。
-function problemsOf(value: unknown, schema: Schema, name: string): string[] {
+// 値が schema に合わない所の、1 つずつの文。name は、文の主語にする引数の名前（ツールの引数の全体なら空）。
+export function problemsOf(value: unknown, schema: Schema, name: string): string[] {
   if (Array.isArray(schema.anyOf)) {
     const alternatives = (schema.anyOf as Schema[]).map((alternative) => problemsOf(value, alternative, name));
     return alternatives.some((problems) => problems.length === 0) ? [] : alternatives[0] ?? [];

@@ -6,9 +6,10 @@
 // 確かめること:
 //   1. 設定で有効にすると窓口が開き、トークンなし・違うトークン・Web ページからの要求（Origin つき）を断る
 //   2. MCP の手順（server/discover、tools/list、tools/call）で、メモの作成・検索・読み取り・書き換え・ゴミ箱が通る
-//   3. 有効のまま設定（完全な削除を許す、トークンの作り直し）を変えても、窓口が開き直る
-//   4. 窓の最小化を頼んだあとも応答が返る（Xvfb には窓の管理が無いので、実際に最小化されているかは分からない）
-//   5. アプリをロックすると窓口が閉じる
+//   3. 同時に送った要求と、大きな添付が通り、メモと添付をリソースとしても読める
+//   4. 有効のまま設定（完全な削除を許す、トークンの作り直し、ポート）を変えると、窓口に反映される
+//   5. 窓の最小化を頼んだあとも応答が返る（Xvfb には窓の管理が無いので、実際に最小化されているかは分からない）
+//   6. アプリをロックすると窓口が閉じる
 
 import { writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -16,14 +17,25 @@ import { PASSPHRASE } from "./checkDevices.mjs";
 import { WebDriverSession } from "./webDriverSession.mjs";
 
 const outputDirectory = process.argv[2];
-const MCP_PORT = 47821;
-const ENDPOINT = `http://127.0.0.1:${MCP_PORT}/mcp`;
+const DEFAULT_PORT = 47821;
+const CHANGED_PORT = 47822;
+// 前の版の窓口が断っていた大きさ（要求は base64 で 1/3 ほど増える）。
+const LARGE_FILE_BYTES = 20 * 1024 * 1024;
+let port = DEFAULT_PORT;
+const endpointUrl = () => `http://127.0.0.1:${port}/mcp`;
 const PROTOCOL_VERSION = "2026-07-28";
 
 const app = await WebDriverSession.start("http://127.0.0.1:14444", { browserName: "wry", "tauri:options": { application: "/app/sedum-note" } });
 const execute = (script) => app.command("POST", "/execute/sync", { script, args: [] });
 const clickButton = async (text) => app.click(await app.waitForXPath(`//button[normalize-space()='${text}']`, 30_000));
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+// 接続そのものを試す（fetch は、前の要求の接続を使い回して待ち続けることがある）。
+const connectionTo = (portToTry) => new Promise((resolve) => {
+  const socket = connect({ host: "127.0.0.1", port: portToTry });
+  socket.once("connect", () => { socket.destroy(); resolve("connected"); });
+  socket.once("error", (error) => resolve(error.code));
+});
 
 let nextId = 1;
 async function post(method, params, { token, extraHeaders = {} }) {
@@ -34,11 +46,12 @@ async function post(method, params, { token, extraHeaders = {} }) {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  if (method === "tools/call") {
-    headers["Mcp-Name"] = params.name;
+  const requestedName = method === "resources/read" ? params.uri : params.name;
+  if (requestedName) {
+    headers["Mcp-Name"] = requestedName;
   }
   const meta = { "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION, "io.modelcontextprotocol/clientInfo": { name: "sedum-note-check", version: "1" }, "io.modelcontextprotocol/clientCapabilities": {} };
-  const response = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params: { ...params, _meta: meta } }) });
+  const response = await fetch(endpointUrl(), { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: nextId++, method, params: { ...params, _meta: meta } }) });
   const text = await response.text();
   return { status: response.status, message: text === "" ? null : JSON.parse(text) };
 }
@@ -71,7 +84,7 @@ try {
   expect((await post("server/discover", {}, {})).status === 401, "a request without a token is refused with 401");
   expect((await post("server/discover", {}, { token: "0".repeat(64) })).status === 401, "a wrong token is refused with 401");
   expect((await post("server/discover", {}, { token, extraHeaders: { Origin: "https://example.com" } })).status === 403, "a request from a web page (with Origin) is refused with 403");
-  expect((await fetch(ENDPOINT, { headers: { Authorization: `Bearer ${token}` } })).status === 405, "GET is refused with 405");
+  expect((await fetch(endpointUrl(), { headers: { Authorization: `Bearer ${token}` } })).status === 405, "GET is refused with 405");
 
   // 2. MCP の手順。
   const discovered = await post("server/discover", {}, { token });
@@ -97,19 +110,43 @@ try {
   expect((await callTool("move_notes_to_trash", { noteIds: [created.noteId] })).notes[0].inTrash === true, "a note can be moved to the trash");
   expect((await callTool("restore_notes_from_trash", { noteIds: [created.noteId] })).notes[0].inTrash === false, "and restored");
 
-  // 有効のまま設定を変えても、窓口が開き直る。
+  // 3. 同時の要求、大きな添付、リソース。
+  const appendedLines = Array.from({ length: 8 }, (_, index) => `同時に足した行 ${index}`);
+  const answers = await Promise.all(appendedLines.flatMap((line) => [callTool("append_to_note", { noteId: created.noteId, markdown: line }), callTool("search_notes", { query: "追記した行" })]));
+  const afterAppending = (await callTool("get_note", { noteId: created.noteId })).markdown;
+  expect(answers.length === 16 && appendedLines.every((line) => afterAppending.split(line).length === 2), "requests sent at the same time are all answered, and every line is appended once");
+  const largeFile = Buffer.alloc(LARGE_FILE_BYTES, "sedum");
+  const uploadStartedAt = Date.now();
+  const attached = await callTool("add_attachment", { noteId: created.noteId, fileName: "large.bin", base64: largeFile.toString("base64") });
+  expect(attached.byteLength === LARGE_FILE_BYTES, `a file of ${LARGE_FILE_BYTES} bytes can be attached (${Date.now() - uploadStartedAt} ms)`);
+  const smallFile = await callTool("add_attachment", { noteId: created.noteId, fileName: "表.csv", text: "a,b" });
+  const { resources } = (await post("resources/list", {}, { token })).message.result;
+  expect(resources.length === 1 && resources[0].name === "MCP から作ったメモ", "resources/list returns the note");
+  const noteResource = (await post("resources/read", { uri: resources[0].uri }, { token })).message.result.contents[0];
+  const fileResource = (await post("resources/read", { uri: `sedum-note://attachment/${smallFile.attachmentId}` }, { token })).message.result.contents[0];
+  expect(noteResource.text.startsWith("# MCP から作ったメモ") && Buffer.from(fileResource.blob, "base64").toString() === "a,b", "resources/read returns the note and the attachment");
+
+  // 4. 有効のまま設定を変える。
   await app.click(await app.waitForXPath("//label[contains(., '完全な削除も許可する')]/input", 10_000));
   await pause(1_500);
   const toolsAfterAllowing = (await post("tools/list", {}, { token })).message.result.tools.map((tool) => tool.name);
-  expect(toolsAfterAllowing.includes("delete_note_permanently"), "after allowing permanent deletion, the endpoint reopens with that tool");
+  expect(toolsAfterAllowing.includes("delete_note_permanently"), "after allowing permanent deletion, that tool is listed");
   await clickButton("トークンを再生成");
   await pause(1_500);
   const renewedToken = /Bearer ([0-9a-f]{64})/.exec(await execute(`return document.querySelector(".settings").innerText`))?.[1];
   expect(renewedToken !== token && (await post("server/discover", {}, { token })).status === 401, "after renewing the token, the old token is refused");
   expect((await post("server/discover", {}, { token: renewedToken })).status === 200, "and the new token is accepted");
   token = renewedToken;
+  const portField = await app.waitForXPath("//input[@id='mcp-port']", 10_000);
+  await app.command("POST", `/element/${portField}/clear`, {});
+  await app.type(portField, String(CHANGED_PORT));
+  await app.click(await app.waitForXPath("//input[@id='mcp-port']/following-sibling::button", 10_000));
+  await pause(1_500);
+  port = CHANGED_PORT;
+  expect((await post("server/discover", {}, { token })).status === 200 && (await connectionTo(DEFAULT_PORT)) === "ECONNREFUSED", "after changing the port, only the new port is open");
+  writeFileSync(`${outputDirectory}/mcp-settings-port.png`, await app.screenshotPng());
 
-  // 3. 窓を最小化した状態。
+  // 5. 窓を最小化した状態。
   await app.command("POST", "/window/minimize", {});
   await pause(5_000);
   const startedAt = Date.now();
@@ -117,16 +154,10 @@ try {
   expect(whileMinimized.totalCount === 1, `a request is answered after asking to minimize the window (${Date.now() - startedAt} ms)`);
   await app.command("POST", "/window/maximize", {});
 
-  // 4. ロックすると閉じる。
+  // 6. ロックすると閉じる。
   await clickButton("ロック");
   await pause(1_500);
-  // 閉じたかは、接続そのものを試して確かめる（fetch は、前の要求の接続を使い回して待ち続けることがある）。
-  const afterLock = await new Promise((resolve) => {
-    const socket = connect({ host: "127.0.0.1", port: MCP_PORT });
-    socket.once("connect", () => { socket.destroy(); resolve("connected"); });
-    socket.once("error", (error) => resolve(error.code));
-  });
-  expect(afterLock === "ECONNREFUSED", "after locking the app, the endpoint is closed (connections are refused)");
+  expect((await connectionTo(port)) === "ECONNREFUSED", "after locking the app, the endpoint is closed (connections are refused)");
 } finally {
   await app.end().catch(() => undefined);
 }

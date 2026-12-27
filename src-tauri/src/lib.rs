@@ -36,7 +36,8 @@ pub fn run() {
   let builder = builder.manage(mcp_gateway::McpGatewayState::default()).invoke_handler(tauri::generate_handler![
     mcp_gateway::mcp_start,
     mcp_gateway::mcp_stop,
-    mcp_gateway::mcp_set_token,
+    mcp_gateway::mcp_set_clients,
+    mcp_gateway::mcp_take_request_body,
     mcp_gateway::mcp_respond,
     note_window::show_note_window,
     printing::print_window,
@@ -51,7 +52,8 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       mcp_gateway::mcp_start,
       mcp_gateway::mcp_stop,
-      mcp_gateway::mcp_set_token,
+      mcp_gateway::mcp_set_clients,
+      mcp_gateway::mcp_take_request_body,
       mcp_gateway::mcp_respond,
       note_window::show_note_window,
       printing::print_window,

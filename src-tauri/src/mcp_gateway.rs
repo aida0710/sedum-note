@@ -8,12 +8,13 @@
 
 use std::collections::HashMap;
 use std::io::Read;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 use tiny_http::{Header, Method, Request, Response, Server};
 
@@ -21,10 +22,13 @@ use tiny_http::{Header, Method, Request, Response, Server};
 const REQUEST_EVENT: &str = "mcp-request";
 // 要求を受ける道。
 const ENDPOINT_PATH: &str = "/mcp";
-// 要求の本文の上限。メモ 1 件の本文を書き換える要求が収まる大きさ。
-const MAX_REQUEST_BYTES: u64 = 8 * 1024 * 1024;
-// 画面が応答を返すのを待つ時間。窓を最小化していると画面の処理が遅くなるので、長めに取る。
-const RESPONSE_TIMEOUT: Duration = Duration::from_secs(60);
+// 要求の本文の上限。base64 にした 45 MB ほどの添付が収まる大きさ。
+const MAX_REQUEST_BYTES: u64 = 64 * 1024 * 1024;
+// 同時に受ける要求の数の上限。要求ごとにスレッドと本文のメモリを使うので、増え続けないようにする。
+const MAX_CONCURRENT_REQUESTS: usize = 32;
+// 画面が応答を返すのを待つ時間。src/ui/platform/mcpGateway.ts の RESPONSE_TIMEOUT_MILLISECONDS と揃える
+// （画面は、これを過ぎた要求を始めない）。窓を最小化していると画面の処理が遅くなるので、長めに取る。
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(300);
 // 止める合図を見に行く間隔。
 const STOP_POLL_INTERVAL: Duration = Duration::from_millis(200);
 // 画面へ渡す要求のヘッダー（MCP が決めているもの）。ほかのヘッダーは渡さない。
@@ -33,20 +37,41 @@ const FORWARDED_HEADERS: [&str; 4] = ["accept", "mcp-protocol-version", "mcp-met
 // 画面から呼ぶコマンドは、どれもアプリの主スレッドの外で動かす（command(async)）。止めるときに待ち受けの
 // スレッドの終わりを待つので、主スレッドで待つと、そのスレッドの後始末と互いに待ち合って止まる。
 
-type PendingResponses = Arc<Mutex<HashMap<u64, Sender<GatewayResponse>>>>;
-
 struct GatewayResponse {
   status: u16,
   // 空なら本文なし。
   body: String,
 }
 
+struct PendingRequest {
+  // 画面がまだ取りに来ていない、要求の本文。
+  body: Vec<u8>,
+  respond: Sender<GatewayResponse>,
+}
+
+// 画面の応答を待っている要求。止めたあと（closed）は、新しく待たせない。
+#[derive(Default)]
+struct PendingRequests {
+  closed: bool,
+  by_id: HashMap<u64, PendingRequest>,
+}
+
+// 受け付けるクライアント。トークンが合った要求に、そのクライアントの ID を付けて画面へ渡す。
+#[derive(Deserialize)]
+pub struct AcceptedClient {
+  id: String,
+  token: String,
+}
+
+type AcceptedClients = Arc<Mutex<Vec<AcceptedClient>>>;
+
 struct RunningGateway {
   // 開くたびに変わる番号。画面は、自分が開いたものだけを止める。
   generation: u64,
   stop: Sender<()>,
-  // 受け付けるトークン。待ち受けを開き直さずに差し替えられる（mcp_set_token）。
-  token: Arc<Mutex<String>>,
+  // 待ち受けを開き直さずに差し替えられる（mcp_set_clients）。
+  clients: AcceptedClients,
+  pending: Arc<Mutex<PendingRequests>>,
   // 待ち受けのスレッド。終わるのを待ってから、次の待ち受けを同じポートに開く。
   thread: thread::JoinHandle<()>,
 }
@@ -54,57 +79,67 @@ struct RunningGateway {
 #[derive(Default)]
 pub struct McpGatewayState {
   running: Mutex<Option<RunningGateway>>,
-  pending: PendingResponses,
-  last_generation: Mutex<u64>,
+  last_generation: AtomicU64,
+  // 要求の番号。前の待ち受けの要求への応答が、開き直したあとの別の要求に届かないよう、開き直しても続きから数える。
+  last_request_id: Arc<AtomicU64>,
 }
 
+// 要求ごとのスレッドが使うもの。
+#[derive(Clone)]
+struct RequestContext {
+  app: AppHandle,
+  clients: AcceptedClients,
+  pending: Arc<Mutex<PendingRequests>>,
+  last_request_id: Arc<AtomicU64>,
+  port: u16,
+}
+
+// 本文は別に渡す（mcp_take_request_body）。イベントは JavaScript の文にして渡されるので、大きな本文を載せると重い。
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ForwardedRequest {
   request_id: u64,
+  client_id: String,
+  // 届いた時刻（1970 年からのミリ秒）。
+  received_at: u64,
   headers: HashMap<String, String>,
-  body: String,
 }
 
-// 待ち受けを始め、その番号を返す。既に動いていれば、止めて終わるのを待ってから始め直す（トークンを変えたとき）。
+// 待ち受けを始め、その番号を返す。既に動いていれば、止めて終わるのを待ってから始め直す（ポートを変えたとき）。
 #[tauri::command(async)]
-pub fn mcp_start(app: AppHandle, state: State<'_, McpGatewayState>, port: u16, token: String) -> Result<u64, String> {
-  stop_running(&state);
+pub fn mcp_start(app: AppHandle, state: State<'_, McpGatewayState>, port: u16, clients: Vec<AcceptedClient>) -> Result<u64, String> {
+  // 止め終えて開き終えるまで持つ（止めている途中のポートを、次の待ち受けが開こうとしないように）。
+  let mut running = state.running.lock().unwrap();
+  if let Some(gateway) = running.take() {
+    close(gateway);
+  }
   let server = Server::http(("127.0.0.1", port)).map_err(|error| error.to_string())?;
   let (stop, stopped) = mpsc::channel::<()>();
-  let pending = state.pending.clone();
-  let token = Arc::new(Mutex::new(token));
-  let accepted_token = token.clone();
-  let generation = {
-    let mut last_generation = state.last_generation.lock().unwrap();
-    *last_generation += 1;
-    *last_generation
-  };
+  let clients = Arc::new(Mutex::new(clients));
+  let pending = Arc::new(Mutex::new(PendingRequests::default()));
+  let context = RequestContext { app, clients: clients.clone(), pending: pending.clone(), last_request_id: state.last_request_id.clone(), port };
+  let generation = state.last_generation.fetch_add(1, Ordering::Relaxed) + 1;
   let thread = thread::spawn(move || {
-    let mut next_request_id: u64 = 1;
-    // 要求は 1 つずつ順に流す（画面の側で、読んでから書くまでの間に別の要求を割り込ませない）。
+    let active_requests = Arc::new(AtomicUsize::new(0));
+    // 遅い要求がほかの要求を待たせないよう、要求ごとにスレッドを立てる。書く要求の順番は、画面の側で守る。
     while stopped.try_recv().is_err() {
       match server.recv_timeout(STOP_POLL_INTERVAL) {
-        Ok(Some(request)) => {
-          let token = accepted_token.lock().unwrap().clone();
-          serve(request, &app, &pending, &token, port, next_request_id);
-          next_request_id += 1;
-        }
+        Ok(Some(request)) => serve_in_background(request, &context, &active_requests),
         Ok(None) => {}
         Err(_) => break,
       }
     }
   });
-  *state.running.lock().unwrap() = Some(RunningGateway { generation, stop, token, thread });
+  *running = Some(RunningGateway { generation, stop, clients, pending, thread });
   Ok(generation)
 }
 
-// 動いている待ち受けのトークンを差し替える。待ち受けは開いたままにする（開き直すと、クライアントが
+// 動いている待ち受けの、受け付けるクライアントを差し替える。待ち受けは開いたままにする（開き直すと、クライアントが
 // つないだままにしている接続が古い待ち受けに残り、次の要求に応答が返らなくなる）。
 #[tauri::command(async)]
-pub fn mcp_set_token(state: State<'_, McpGatewayState>, token: String) {
+pub fn mcp_set_clients(state: State<'_, McpGatewayState>, clients: Vec<AcceptedClient>) {
   if let Some(gateway) = state.running.lock().unwrap().as_ref() {
-    *gateway.token.lock().unwrap() = token;
+    *gateway.clients.lock().unwrap() = clients;
   }
 }
 
@@ -112,39 +147,70 @@ pub fn mcp_set_token(state: State<'_, McpGatewayState>, token: String) {
 // （あとから開いた待ち受けを、前の画面の後始末が止めてしまわないように）。渡さなければ、動いているものを止める。
 #[tauri::command(async)]
 pub fn mcp_stop(state: State<'_, McpGatewayState>, generation: Option<u64>) {
-  let is_current = match (generation, state.running.lock().unwrap().as_ref()) {
-    (Some(generation), Some(gateway)) => gateway.generation == generation,
-    (None, _) => true,
-    (Some(_), None) => false,
-  };
-  if is_current {
-    stop_running(&state);
+  let mut running = state.running.lock().unwrap();
+  let is_wanted = |gateway: &mut RunningGateway| generation.is_none_or(|wanted| wanted == gateway.generation);
+  if let Some(gateway) = running.take_if(is_wanted) {
+    close(gateway);
   }
+}
+
+// 画面が、渡された要求の本文を取りに来る。もう待っていない要求なら失敗を返す。
+#[tauri::command(async)]
+pub fn mcp_take_request_body(state: State<'_, McpGatewayState>, request_id: u64) -> Result<tauri::ipc::Response, String> {
+  let pending = pending_of_running(&state).ok_or("the gateway is closed")?;
+  let mut pending = pending.lock().unwrap();
+  let request = pending.by_id.get_mut(&request_id).ok_or("the request is no longer waiting")?;
+  Ok(tauri::ipc::Response::new(std::mem::take(&mut request.body)))
 }
 
 // 画面が、渡された要求への応答を返す。
 #[tauri::command(async)]
 pub fn mcp_respond(state: State<'_, McpGatewayState>, request_id: u64, status: u16, body: String) {
-  if let Some(waiting) = state.pending.lock().unwrap().remove(&request_id) {
-    let _ = waiting.send(GatewayResponse { status, body });
+  let waiting = pending_of_running(&state).and_then(|pending| pending.lock().unwrap().by_id.remove(&request_id));
+  if let Some(waiting) = waiting {
+    let _ = waiting.respond.send(GatewayResponse { status, body });
   }
 }
 
-fn stop_running(state: &State<'_, McpGatewayState>) {
-  // 応答を待っている要求を先に外す（待ち受けのスレッドが、画面の応答を待ったまま止まらないように）。
-  state.pending.lock().unwrap().clear();
-  if let Some(gateway) = state.running.lock().unwrap().take() {
-    let _ = gateway.stop.send(());
-    // スレッドが終わるとポートが空く。止める合図を見に行く間隔（STOP_POLL_INTERVAL）のうちに終わる。
-    let _ = gateway.thread.join();
-  }
+fn pending_of_running(state: &State<'_, McpGatewayState>) -> Option<Arc<Mutex<PendingRequests>>> {
+  state.running.lock().unwrap().as_ref().map(|gateway| gateway.pending.clone())
 }
 
-fn serve(mut request: Request, app: &AppHandle, pending: &PendingResponses, token: &str, port: u16, request_id: u64) {
-  let response = match check_request(&request, token, port) {
+fn close(gateway: RunningGateway) {
+  // 応答を待っている要求を外す（要求ごとのスレッドが、来ない応答を待ち続けないように）。
+  let mut pending = gateway.pending.lock().unwrap();
+  pending.closed = true;
+  pending.by_id.clear();
+  drop(pending);
+  let _ = gateway.stop.send(());
+  // スレッドが終わるとポートが空く。止める合図を見に行く間隔（STOP_POLL_INTERVAL）のうちに終わる。
+  let _ = gateway.thread.join();
+}
+
+fn serve_in_background(request: Request, context: &RequestContext, active_requests: &Arc<AtomicUsize>) {
+  if active_requests.fetch_add(1, Ordering::SeqCst) >= MAX_CONCURRENT_REQUESTS {
+    active_requests.fetch_sub(1, Ordering::SeqCst);
+    reply(request, refusal(503, "too many requests at the same time"));
+    return;
+  }
+  let context = context.clone();
+  let active_requests = active_requests.clone();
+  thread::spawn(move || {
+    serve(request, &context);
+    active_requests.fetch_sub(1, Ordering::SeqCst);
+  });
+}
+
+fn serve(mut request: Request, context: &RequestContext) {
+  let checked = check_request(&request, &context.clients.lock().unwrap(), context.port);
+  let response = match checked {
     Err(refusal) => refusal,
-    Ok(()) => forward_to_screen(&mut request, app, pending, request_id),
+    Ok(client_id) => forward_to_screen(&mut request, context, client_id),
   };
+  reply(request, response);
+}
+
+fn reply(request: Request, response: GatewayResponse) {
   let mut reply = Response::from_string(response.body).with_status_code(response.status);
   if let Ok(header) = Header::from_bytes("Content-Type", "application/json") {
     reply.add_header(header);
@@ -173,8 +239,8 @@ fn header_value<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
     .map(|header| header.value.as_str())
 }
 
-// このマシンの中の MCP のクライアントからの要求かを確かめる。
-fn check_request(request: &Request, token: &str, port: u16) -> Result<(), GatewayResponse> {
+// このマシンの中の、受け付けている MCP のクライアントからの要求かを確かめ、そのクライアントの ID を返す。
+fn check_request(request: &Request, clients: &[AcceptedClient], port: u16) -> Result<String, GatewayResponse> {
   // ブラウザで開いたページからの要求には Origin が付く。MCP のクライアントは付けないので、付いていれば断る
   // （開いている Web ページが 127.0.0.1 を叩いて、メモを読むのを防ぐ）。
   if header_value(request, "origin").is_some() {
@@ -186,16 +252,18 @@ fn check_request(request: &Request, token: &str, port: u16) -> Result<(), Gatewa
     return Err(refusal(403, "unexpected host"));
   }
   let presented = header_value(request, "authorization").and_then(|value| value.strip_prefix("Bearer ")).unwrap_or("");
-  if !same_token(presented, token) {
-    return Err(refusal(401, "missing or wrong token"));
-  }
+  let client = client_with_token(clients, presented).ok_or_else(|| refusal(401, "missing or wrong token"))?;
   if request.url() != ENDPOINT_PATH {
     return Err(refusal(404, "unknown path"));
   }
   if *request.method() != Method::Post {
     return Err(refusal(405, "only POST is supported"));
   }
-  Ok(())
+  Ok(client.id.clone())
+}
+
+fn client_with_token<'a>(clients: &'a [AcceptedClient], presented: &str) -> Option<&'a AcceptedClient> {
+  clients.iter().find(|client| same_token(presented, &client.token))
 }
 
 // 比べるのにかかる時間から、合っている文字数が漏れないようにする。
@@ -208,29 +276,59 @@ fn same_token(presented: &str, expected: &str) -> bool {
   presented.iter().zip(expected).fold(0u8, |difference, (left, right)| difference | (left ^ right)) == 0
 }
 
-fn forward_to_screen(request: &mut Request, app: &AppHandle, pending: &PendingResponses, request_id: u64) -> GatewayResponse {
-  let mut body = String::new();
-  if request.as_reader().take(MAX_REQUEST_BYTES + 1).read_to_string(&mut body).is_err() {
-    return refusal(400, "the request body is not text");
+fn forward_to_screen(request: &mut Request, context: &RequestContext, client_id: String) -> GatewayResponse {
+  let received_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_millis() as u64);
+  let mut body = Vec::new();
+  if request.as_reader().take(MAX_REQUEST_BYTES + 1).read_to_end(&mut body).is_err() {
+    return refusal(400, "the request body could not be read");
   }
   if body.len() as u64 > MAX_REQUEST_BYTES {
-    return refusal(413, "the request is too large");
+    return refusal(413, &format!("the request is larger than {MAX_REQUEST_BYTES} bytes"));
   }
   let headers = FORWARDED_HEADERS
     .iter()
     .filter_map(|name| header_value(request, name).map(|value| (name.to_string(), value.to_string())))
     .collect();
+  let request_id = context.last_request_id.fetch_add(1, Ordering::Relaxed) + 1;
   let (respond, response) = mpsc::channel();
-  pending.lock().unwrap().insert(request_id, respond);
-  if app.emit(REQUEST_EVENT, ForwardedRequest { request_id, headers, body }).is_err() {
-    pending.lock().unwrap().remove(&request_id);
+  {
+    let mut pending = context.pending.lock().unwrap();
+    if pending.closed {
+      return refusal(503, "the gateway is closing (the app may be locked)");
+    }
+    pending.by_id.insert(request_id, PendingRequest { body, respond });
+  }
+  if context.app.emit(REQUEST_EVENT, ForwardedRequest { request_id, client_id, received_at, headers }).is_err() {
+    context.pending.lock().unwrap().by_id.remove(&request_id);
     return refusal(503, "the app window is not available");
   }
   match response.recv_timeout(RESPONSE_TIMEOUT) {
     Ok(response) => response,
-    Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {
-      pending.lock().unwrap().remove(&request_id);
-      refusal(504, "the app did not answer in time (it may be locked)")
+    Err(RecvTimeoutError::Disconnected) => refusal(503, "the gateway closed before the app answered (the app may be locked)"),
+    Err(RecvTimeoutError::Timeout) => {
+      context.pending.lock().unwrap().by_id.remove(&request_id);
+      refusal(504, "the app did not answer in time; make the same call again to get its result, which does not run it twice")
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::{client_with_token, AcceptedClient};
+
+  fn client(id: &str, token: &str) -> AcceptedClient {
+    AcceptedClient { id: id.to_string(), token: token.to_string() }
+  }
+
+  #[test]
+  fn トークンが合うクライアントを選ぶ() {
+    let clients = [client("first", "aaaa"), client("second", "bbbb")];
+    assert_eq!(client_with_token(&clients, "bbbb").map(|client| client.id.as_str()), Some("second"));
+    assert!(client_with_token(&clients, "cccc").is_none());
+  }
+
+  #[test]
+  fn 空のトークンは_空のトークンのクライアントとも合わない() {
+    assert!(client_with_token(&[client("empty", "")], "").is_none());
   }
 }

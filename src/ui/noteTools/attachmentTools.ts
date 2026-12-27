@@ -34,7 +34,7 @@ type AttachmentKind = "image" | AttachmentPreviewKind | "other";
 
 const LIST_LIMIT = { minimum: 1, maximum: 200, fallback: 50 };
 // 中身をそのまま（base64 で）返すときの、1 回の大きさの上限。MCP の結果は全部をメモリに載せて 1 回で渡すので、大きなものは分けて渡す。
-const MAX_RETURNED_BYTES = 4 * 1024 * 1024;
+export const MAX_RETURNED_BYTES = 4 * 1024 * 1024;
 
 const ATTACHMENT_ID_SCHEMA = { ...ID_SCHEMA, description: "The attachmentId from list_attachments, or the <id> of a sedum-note://attachment/<id> link" };
 
