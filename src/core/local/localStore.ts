@@ -50,7 +50,7 @@ export type LocalVersionState = Omit<LocalVersionEntry, "sealed" | "changedBy">;
 
 // remoteVersionsSweptAt は、同期先の古い履歴をまとめて消した時刻（ISO 8601）。deviceKeyWrappedMasterKey は、OS が守るこのデバイスの
 // キーで包んだマスターキー（vault/deviceKeyUnlock.ts）。
-export type LocalSettingName = "vault" | "deviceId" | "sealedRemoteConfig" | "sealedMcpSettings" | "sealedAiSettings" | "sealedPlugins" | "sealedAiChats" | "sealedBulkChanges" | "sealedWorkspaceLayout" | "remoteVersionsSweptAt" | "deviceKeyWrappedMasterKey";
+export type LocalSettingName = "vault" | "deviceId" | "sealedRemoteConfig" | "sealedMcpSettings" | "sealedMcpCallLog" | "sealedAiSettings" | "sealedPlugins" | "sealedAiChats" | "sealedBulkChanges" | "sealedWorkspaceLayout" | "remoteVersionsSweptAt" | "deviceKeyWrappedMasterKey";
 
 export interface LocalStore {
   readSetting<Value>(name: LocalSettingName): Promise<Value | undefined>;

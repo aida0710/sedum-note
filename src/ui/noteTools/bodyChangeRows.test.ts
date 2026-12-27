@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BodyChangeProposal } from "../noteTools/noteBodyChange";
+import type { BodyChangeProposal } from "./noteBodyChange";
 import { bodyChangeRows } from "./bodyChangeRows";
 
 const proposal = (oldBlocks: string[], newBlocks: string[], hunks: BodyChangeProposal["hunks"]): BodyChangeProposal => ({

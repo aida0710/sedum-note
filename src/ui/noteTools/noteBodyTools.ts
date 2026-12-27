@@ -41,6 +41,7 @@ export function noteBodyTools(context: NoteToolContext, editNoteBody: NoteBodyEd
         const { blocks, problems } = await readMarkdown(markdown, importContext, "drop");
         return {
           preview: { kind: "appendToNote", noteId: note.id, title: titleOrFirstLine(note), characterCount: markdown.length, ...place },
+          addedMarkdown: markdown,
           isCurrent: revision.isCurrent,
           run: async () => {
             await repository.captureVersionBeforeChange(note.id);

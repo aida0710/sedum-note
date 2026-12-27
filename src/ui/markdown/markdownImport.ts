@@ -65,8 +65,12 @@ function isIgnoredPath(path: string): boolean {
 // パスの区切りの間にあっても、フォルダの名前ではないもの（先頭の「/」の前の空、今の場所、1 つ上）。
 const NON_FOLDER_SEGMENTS = ["", ".", ".."];
 
+type ImportTargetRepository = Pick<NoteRepository,
+  "notebooks" | "note" | "createNotebook" | "createNote" | "removeNotePermanently" | "saveNotebookProperty" | "setNotePropertyValue" | "storeAttachment" | "holdChangeNotifications" | "flush"
+>;
+
 // reportProgress には、取り込んだメモの数を 1 件ごとに渡す。作ったメモの ID を返す。
-export async function importMarkdownNotes(repository: NoteRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteIds: string[] }> {
+export async function importMarkdownNotes(repository: ImportTargetRepository, sources: ImportSourceFile[], reportProgress?: ReportProgress): Promise<{ noteIds: string[] }> {
   const markdownSources = sources.filter((source) => MARKDOWN_FILE_PATTERN.test(source.path));
   if (markdownSources.length === 0) {
     throw new UserFacingError(translate("settings.markdownNothingToImport"));
@@ -116,11 +120,11 @@ function createdAtFromText(writtenDate: string | undefined): string | undefined 
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-type MarkdownNoteImporterInput = { repository: NoteRepository; sources: ImportSourceFile[]; plannedNotes: PlannedNote[] };
+type MarkdownNoteImporterInput = { repository: ImportTargetRepository; sources: ImportSourceFile[]; plannedNotes: PlannedNote[] };
 
 // 1 件の Markdown をメモにする。同じ取り込みの中で、ノートブックと添付を使い回す。
 class MarkdownNoteImporter {
-  readonly #repository: NoteRepository;
+  readonly #repository: ImportTargetRepository;
   readonly #sourcesByPath: Map<string, ImportSourceFile>;
   readonly #storedAttachments = new Map<string, ImportedAttachment>();
   readonly #notebooks: NotebooksByPath;
@@ -175,7 +179,7 @@ class MarkdownNoteImporter {
 }
 
 // 先頭の項目に書いてあったプロパティを、メモに付ける。ノートブックに同じ名前のプロパティが無ければ、文字のプロパティとして足す。
-async function importProperties(repository: NoteRepository, input: { noteId: string; notebookId: string; valuesByName: Record<string, string | number | boolean> }): Promise<void> {
+async function importProperties(repository: ImportTargetRepository, input: { noteId: string; notebookId: string; valuesByName: Record<string, string | number | boolean> }): Promise<void> {
   for (const [name, writtenValue] of Object.entries(input.valuesByName)) {
     const properties = repository.notebooks().find((notebook) => notebook.id === input.notebookId)?.content.properties ?? [];
     const property = properties.find((candidate) => candidate.name === name)
@@ -184,7 +188,7 @@ async function importProperties(repository: NoteRepository, input: { noteId: str
   }
 }
 
-async function storeAttachment(repository: NoteRepository, source: ImportSourceFile): Promise<ImportedAttachment> {
+async function storeAttachment(repository: ImportTargetRepository, source: ImportSourceFile): Promise<ImportedAttachment> {
   const fileName = source.path.split("/").pop() ?? source.path;
   const mimeType = mimeTypeOfFileName(fileName);
   const reference = await repository.storeAttachment({ bytes: source.bytes, mimeType, fileName });
@@ -193,9 +197,9 @@ async function storeAttachment(repository: NoteRepository, source: ImportSourceF
 
 // フォルダのパスに当たるノートブックを探し、無ければ作る。
 class NotebooksByPath {
-  readonly #repository: NoteRepository;
+  readonly #repository: ImportTargetRepository;
 
-  constructor(repository: NoteRepository) {
+  constructor(repository: ImportTargetRepository) {
     this.#repository = repository;
   }
 

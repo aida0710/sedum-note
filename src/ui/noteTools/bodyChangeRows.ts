@@ -1,9 +1,9 @@
-// 本文の差し替えの案（noteTools/noteBodyChange.ts）を、承認のカードに出す差分の行にする。
+// 本文の差し替えの案（noteBodyChange.ts）を、承認のカードに出す差分の行にする。
 // 案はブロックの単位で入れ替えるが、見せるのは行の単位にする: 入れ替えるブロックの中でも、同じ文の行は印を付けずに出し、
 // 変わった行は、消す行のすぐ下に、それに代わる足す行を並べる（消す行を全部並べてから足す行を全部並べることはしない）。
 
-import { diffBlocks } from "../noteTools/blockDiff";
-import type { BodyChangeProposal } from "../noteTools/noteBodyChange";
+import { diffBlocks } from "./blockDiff";
+import type { BodyChangeProposal } from "./noteBodyChange";
 
 export type BodyChangeLineRow = { kind: "context" | "removed" | "added"; text: string };
 // 変わらないブロックの続き。行は出さず、行の数だけを出す。

@@ -23,10 +23,7 @@ const INTERNAL_ERROR = -32603;
 const HEADER_MISMATCH = -32020;
 const UNSUPPORTED_PROTOCOL_VERSION = -32022;
 
-// サーバーの説明（対応する版と、ツールを持つこと）を使い回してよい時間（ミリ秒）。アプリの版ごとに決まっているので長くてよい。
-const DISCOVERY_TTL_MILLISECONDS = 3_600_000;
-
-// 一覧も中身も、設定（許可など）とメモの編集で変わるので、クライアントに使い回させない。
+// サーバーの説明も、一覧も中身も、設定（許可など）とメモの編集で変わるので、クライアントに使い回させない。
 const NEVER_REUSED = { ttlMs: 0, cacheScope: "private" };
 
 // Mcp-Name のヘッダーに同じ値を入れる決まりのメソッドと、その値の入っている params の項目。
@@ -179,9 +176,7 @@ async function resultOf(method: string, params: JsonObject, server: McpServerDef
         supportedVersions: [MCP_PROTOCOL_VERSION],
         capabilities: { tools: {}, resources: {}, prompts: {} },
         instructions: server.instructions,
-        ttlMs: DISCOVERY_TTL_MILLISECONDS,
-        // 利用者ごとの中身は入っていないが、この窓口はトークンを持つ 1 人のものなので、共有させない。
-        cacheScope: "private",
+        ...NEVER_REUSED,
       };
     case "tools/list":
       return { tools: server.tools.map(describeTool), ...NEVER_REUSED };

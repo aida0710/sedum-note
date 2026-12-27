@@ -2,19 +2,17 @@
 
 import { useState } from "react";
 import { translate } from "../i18n/translate";
-import { fileNameDate } from "../platform/fileNameDate";
-import { BACKUP_FILE_EXTENSION, saveFile } from "../platform/saveFile";
 import type { VaultSession } from "../session/useVaultSession";
 import { ProgressStatus } from "../shared/ProgressStatus";
+import { saveBackupFile } from "../shared/saveBackupFile";
 import { useAsyncAction } from "../shared/useAsyncAction";
 
 export function BackupSection({ session }: { session: VaultSession }) {
   const [result, setResult] = useState<{ noteCount: number; missingAttachmentCount: number } | null>(null);
   const exportToFile = useAsyncAction(async (_: undefined, { reportProgress }) => {
     setResult(null);
-    const backup = await session.exportBackup(reportProgress);
-    const saved = await saveFile({ suggestedName: backupFileName(new Date()), parts: backup.parts, mimeType: "application/octet-stream" });
-    if (saved) {
+    const backup = await saveBackupFile(() => session.exportBackup(reportProgress));
+    if (backup.isSaved) {
       setResult(backup);
     }
   });
@@ -35,9 +33,4 @@ export function BackupSection({ session }: { session: VaultSession }) {
       </div>
     </section>
   );
-}
-
-// 例: sedum-note-backup-20261111.sedumbackup
-function backupFileName(now: Date): string {
-  return `sedum-note-backup-${fileNameDate(now)}.${BACKUP_FILE_EXTENSION}`;
 }

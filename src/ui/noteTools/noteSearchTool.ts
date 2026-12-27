@@ -45,7 +45,7 @@ const patternArgument = (toolArguments: ToolArguments): string | undefined => {
   return pattern;
 };
 
-export function noteSearchTool({ repository, describeNote, notebookIdArgument, notebookName }: NoteToolContext): NoteTool {
+export function noteSearchTool({ repository, includesExcerpts, describeNote, notebookIdArgument, notebookName }: NoteToolContext): NoteTool {
   const filterOf = (toolArguments: ToolArguments): NoteFilter => {
     const query = parseNoteSearchQuery(optionalString(toolArguments, "query") ?? "");
     const tag = optionalString(toolArguments, "tag");
@@ -67,7 +67,7 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
   return {
     name: "search_notes",
     title: "Search notes",
-    description: "Finds the notes that match every condition given (all notes when none is given), most recently updated first unless sortOrder says otherwise. Returns ids, titles, tags and a short excerpt around the first match; use get_note for the full text. When more notes match than were returned, nextOffset is the offset for the next page.",
+    description: `Finds the notes that match every condition given (all notes when none is given), most recently updated first unless sortOrder says otherwise. Returns ids, titles, tags${includesExcerpts ? " and a short excerpt around the first match" : ""}; use get_note for the full text. When more notes match than were returned, nextOffset is the offset for the next page.`,
     category: "read",
     destructiveHint: false,
     inputSchema: objectSchema({
@@ -87,6 +87,7 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
       createdFrom: { type: "string", description: "Created at or after this" },
       createdUntil: { type: "string", description: "Created before this" },
       sortOrder: { type: "string", enum: NOTE_SORT_ORDERS, description: "updatedAt and createdAt are newest first, title is A to Z (default updatedAt)" },
+      ...(includesExcerpts ? { includeExcerpts: { type: "boolean", description: "false leaves the excerpts of the bodies out (default true)" } } : {}),
       offset: { type: "integer", description: "How many matching notes to skip (default 0)" },
       limit: { type: "integer", description: `How many notes to return, ${SEARCH_LIMIT.minimum} to ${SEARCH_LIMIT.maximum} (default ${SEARCH_LIMIT.fallback})` },
     }),
@@ -96,6 +97,7 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
       const caseSensitive = optionalBoolean(toolArguments, "caseSensitive") ?? false;
       const filter = filterOf(toolArguments);
       const sortOrder = (toolArguments.sortOrder as NoteSortOrder | undefined) ?? "updatedAt";
+      const returnsExcerpts = includesExcerpts && (optionalBoolean(toolArguments, "includeExcerpts") ?? true);
       const offset = boundedInteger(toolArguments, "offset", { minimum: 0, maximum: Number.MAX_SAFE_INTEGER, fallback: 0 });
       const limit = boundedInteger(toolArguments, "limit", SEARCH_LIMIT);
       return {
@@ -113,7 +115,7 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
           const nextOffset = offset + limit;
           return {
             totalCount: found.length,
-            notes: found.slice(offset, nextOffset).map(({ summary: { note, tags, plainText }, snippet }) => ({ ...describeNote(note), tags, excerpt: excerptOf(plainText, snippet) })),
+            notes: found.slice(offset, nextOffset).map(({ summary: { note, tags, plainText }, snippet }) => ({ ...describeNote(note), tags, ...(returnsExcerpts ? { excerpt: excerptOf(plainText, snippet) } : {}) })),
             ...(nextOffset < found.length ? { nextOffset } : {}),
           };
         },

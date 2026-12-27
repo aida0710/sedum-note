@@ -6,7 +6,8 @@ import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { type AiToolPermissions, DEFAULT_AI_TOOL_PERMISSIONS } from "../../core/vault/aiSettings";
 import { createChatNoteTools } from "./aiChatNoteTools";
 import { bodyRevisionOf } from "../noteTools/bodyRevision";
-import { type AiApprovalItem, type AiToolActivity, createToolCallRunner, type RequestApproval } from "./aiToolCalls";
+import type { ToolApprovalItem } from "../noteTools/toolApproval";
+import { type AiToolActivity, createToolCallRunner, type RequestApproval } from "./aiToolCalls";
 import type { AiToolCall } from "./aiTranscript";
 
 let callCount = 0;
@@ -20,7 +21,7 @@ type RunnerSetup = { permissions?: Partial<AiToolPermissions>; approve?: Request
 async function runnerOver({ permissions = {}, approve = async () => new Set() }: RunnerSetup = {}) {
   const { repository } = await newTestRepository();
   const activities: AiToolActivity[] = [];
-  const approvals: AiApprovalItem[][] = [];
+  const approvals: ToolApprovalItem[][] = [];
   const runToolCalls = createToolCallRunner({
     tools: createChatNoteTools(repository),
     permissions: () => ({ ...DEFAULT_AI_TOOL_PERMISSIONS, ...permissions }),

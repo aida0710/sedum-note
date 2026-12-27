@@ -8,23 +8,26 @@ import { boundedInteger, ID_SCHEMA, objectSchema, optionalBoolean } from "./tool
 
 const LINK_LIMIT = { minimum: 1, maximum: 500, fallback: 100 };
 
-type NoteLink = { fromNoteId: string; fromTitle: string; toNoteId: string; toTitle: string | null; target: "ok" | "inTrash" | "missing" };
+// hidden は、メモはあるが、このクライアントには見せていない。
+type LinkTarget = "ok" | "inTrash" | "missing" | "hidden";
+const BROKEN_TARGETS: readonly LinkTarget[] = ["inTrash", "missing"];
+type NoteLink = { fromNoteId: string; fromTitle: string; toNoteId: string; toTitle: string | null; target: LinkTarget };
 
-export function noteLinkTool({ repository, noteOf }: NoteToolContext): NoteTool {
+export function noteLinkTool({ repository, noteOf, listedTitle }: NoteToolContext): NoteTool {
   const linksFrom = ({ note, linkedNoteIds }: NoteSummary): NoteLink[] => linkedNoteIds.map((toNoteId) => {
     const target = repository.note(toNoteId);
     return {
       fromNoteId: note.id,
-      fromTitle: titleOrFirstLine(note),
+      fromTitle: listedTitle(note),
       toNoteId,
-      toTitle: target ? titleOrFirstLine(target) : null,
-      target: target === undefined ? "missing" : target.content.trashedAt === null ? "ok" : "inTrash",
+      toTitle: target ? listedTitle(target) : null,
+      target: target === undefined ? (repository.hidesNote?.(toNoteId) ? "hidden" : "missing") : target.content.trashedAt === null ? "ok" : "inTrash",
     };
   });
   return {
     name: "list_note_links",
     title: "List the links between notes",
-    description: "Lists the links from one note to another: with noteId, the links in that note and the links to it (its backlinks); without it, the links in every note. Links in notes in the trash are left out.",
+    description: "Lists the links from one note to another: with noteId, the links in that note and the links to it (its backlinks); without it, the links in every note. Links in notes in the trash are left out. target tells whether the note a link points to is there (ok), in the trash (inTrash), gone (missing), or not open to you (hidden).",
     category: "read",
     destructiveHint: false,
     inputSchema: objectSchema({
@@ -45,7 +48,7 @@ export function noteLinkTool({ repository, noteOf }: NoteToolContext): NoteTool 
           const links = repository.notes()
             .filter(({ id, content }) => content.trashedAt === null || id === note?.id)
             .flatMap((source) => linksFrom(summarizeNote(source)))
-            .filter((link) => (note === null || link.fromNoteId === note.id || link.toNoteId === note.id) && (!brokenOnly || link.target !== "ok"));
+            .filter((link) => (note === null || link.fromNoteId === note.id || link.toNoteId === note.id) && (!brokenOnly || BROKEN_TARGETS.includes(link.target)));
           return { totalCount: links.length, links: links.slice(offset, nextOffset), ...(nextOffset < links.length ? { nextOffset } : {}) };
         },
       };

@@ -1,16 +1,15 @@
-// AI の 1 つの答えの、承認を待っている変更をまとめた 1 枚のカード。項目ごとに中身（本文は差分、題などは前と後）を見せ、
-// 選んだものだけを行うか、すべて行わないかを選ばせる。
+// 承認を待っている、AI のツールの呼び出しをまとめた 1 枚のカード（AI のチャットの 1 つの答えの分か、MCP の 1 つの呼び出し）。
+// 項目ごとに中身（本文は差分、題などは前と後）を見せ、選んだものだけを行うか、すべて行わないかを選ばせる。
 
 import { ShieldQuestion } from "lucide-react";
 import { useState } from "react";
 import { translate } from "../i18n/translate";
-import { BodyChangeDiff } from "./BodyChangeDiff";
-import type { AiApprovalItem } from "./aiToolCalls";
-import { notebookFieldText, toolCallDescription, updatedFieldText } from "./aiToolActivityText";
-import type { PendingAiApproval } from "./useAiChatTurn";
+import { AddedBodyLines, BodyChangeDiff } from "./BodyChangeDiff";
+import type { PendingToolApproval, ToolApprovalItem } from "./toolApproval";
+import { notebookFieldText, toolCallDescription, updatedFieldText } from "./toolCallDescription";
 import type { DatabaseLayout } from "../../core/notes/databaseView";
-import type { ShownFieldChange } from "../noteTools/noteFieldArguments";
-import type { ShownNotebookChange } from "../noteTools/notebookTools";
+import type { ShownFieldChange } from "./noteFieldArguments";
+import type { ShownNotebookChange } from "./notebookTools";
 import { formatDueTime } from "../shared/formatTime";
 import { ICON_SIZE } from "../shared/iconSizes";
 import type { NotebookColorName } from "../shared/notebookAppearance";
@@ -55,14 +54,21 @@ function TargetNotes({ titles, noteCount }: { titles: string[]; noteCount: numbe
   return <p className="hint">{otherCount > 0 ? translate("ai.approval.targetNotesMore", { titles: joinedTitles, count: otherCount }) : translate("ai.approval.targetNotes", { titles: joinedTitles })}</p>;
 }
 
-function ApprovalDetails({ item }: { item: AiApprovalItem }) {
+function ApprovalDetails({ item }: { item: ToolApprovalItem }) {
   const { preview } = item;
   if (item.bodyChange) {
     return <BodyChangeDiff proposal={item.bodyChange} />;
   }
   switch (preview.kind) {
     case "createNote":
-      return <p className="hint">{translate("ai.approval.createNote", { count: preview.characterCount, notebook: preview.notebookName })}</p>;
+      return (
+        <>
+          <p className="hint">{translate("ai.approval.createNote", { count: preview.characterCount, notebook: preview.notebookName })}</p>
+          <AddedBodyLines markdown={item.addedMarkdown ?? ""} />
+        </>
+      );
+    case "appendToNote":
+      return <AddedBodyLines markdown={item.addedMarkdown ?? ""} />;
     case "updateNote":
       return <ChangeList lines={preview.changes.map(fieldChangeText)} />;
     case "updateNotes": {
@@ -103,7 +109,13 @@ function ApprovalDetails({ item }: { item: AiApprovalItem }) {
   }
 }
 
-export function AiApprovalCard({ approval }: { approval: PendingAiApproval }) {
+type ToolApprovalCardProps = {
+  approval: PendingToolApproval;
+  // カードの見出し。省けば、チャットの AI の操作として出す。
+  title?: string;
+};
+
+export function ToolApprovalCard({ approval, title = translate("ai.approval.title") }: ToolApprovalCardProps) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set(approval.items.map((item) => item.toolCallId)));
   const isSingle = approval.items.length === 1;
   const toggle = (toolCallId: string, checked: boolean) => {
@@ -117,7 +129,7 @@ export function AiApprovalCard({ approval }: { approval: PendingAiApproval }) {
   };
   return (
     <div className="ai-edit ai-approval" role="group" aria-label={translate("ai.approval.label")}>
-      <div className="ai-edit-summary"><ShieldQuestion size={ICON_SIZE.row} />{translate("ai.approval.title")}</div>
+      <div className="ai-edit-summary"><ShieldQuestion size={ICON_SIZE.row} />{title}</div>
       {approval.items.map((item) => (
         <div key={item.toolCallId} className="ai-approval-item">
           {isSingle

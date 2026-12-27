@@ -71,6 +71,7 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
       const body = bodyDocumentOf(blocks);
       return {
         preview: { kind: "createNote", title, notebookName: notebookName(notebookId), characterCount: markdown.length },
+        addedMarkdown: markdown,
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
           const note = await repository.createNote({ title, notebookId });

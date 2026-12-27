@@ -1,7 +1,6 @@
 // メモを操作するツールの一覧。MCP（mcp/mcpNoteTools.ts）とアプリ内の AI のチャット（ai/）が、同じ一覧を使う。
 
 import type { VersionChangedBy } from "../../core/local/localStore";
-import type { NoteRepository } from "../../core/notes/noteRepository";
 import { withCheckedArguments } from "./argumentValidation";
 import { attachmentTools } from "./attachmentTools";
 import { createBulkTextReplacer } from "./bulkTextReplacement";
@@ -16,6 +15,7 @@ import { tagRenameTool } from "./tagRenameTool";
 import { noteChangeTools, permanentDeleteTool } from "./noteChangeTools";
 import type { NoteTool } from "./noteTool";
 import { createNoteToolContext } from "./noteToolContext";
+import type { NoteToolRepository } from "./noteToolRepository";
 import { createNoteBodyEditor } from "./noteBodyEdit";
 import { noteBodyTools } from "./noteBodyTools";
 import { noteBlocksEditTool, noteBlocksReadTool } from "./noteBlockTools";
@@ -31,10 +31,12 @@ export type NoteToolOptions = {
   changedBy: Extract<VersionChangedBy, "ai" | "mcp">;
   // ファイルの中身をそのまま渡せる相手か（attachmentTools.ts）。渡せなければ、メモの書き出しと取り込み（noteFileTools.ts）も出さない。
   passesFileContents: boolean;
+  // 検索などの一覧に、本文の抜き書き（題の無いメモの 1 行目も）を入れるか。
+  includesExcerpts: boolean;
 };
 
-export function createNoteTools(repository: NoteRepository, options: NoteToolOptions): NoteTool[] {
-  const context = createNoteToolContext(repository);
+export function createNoteTools(repository: NoteToolRepository, options: NoteToolOptions): NoteTool[] {
+  const context = createNoteToolContext(repository, options);
   const editNoteBody = createNoteBodyEditor(context, options.changedBy);
   const replaceTextInBulk = createBulkTextReplacer(context, options.changedBy);
   const tools = [

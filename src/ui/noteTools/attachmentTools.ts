@@ -51,7 +51,7 @@ export type AttachmentToolOptions = {
 };
 
 export function attachmentTools(context: NoteToolContext, editNoteBody: NoteBodyEditor, { changedBy, passesFileContents }: AttachmentToolOptions): NoteTool[] {
-  const { repository, noteOf, notebookIdArgument, describeNoteAfterChange, trashWarnings, exportContext } = context;
+  const { repository, noteOf, notebookIdArgument, listedTitle, describeNoteAfterChange, trashWarnings, exportContext } = context;
 
   const notesToList = (toolArguments: ToolArguments): LiveNote[] => {
     const givenNote = toolArguments.noteId === undefined ? null : noteOf(toolArguments);
@@ -106,7 +106,7 @@ export function attachmentTools(context: NoteToolContext, editNoteBody: NoteBody
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
           const found = notes
-            .flatMap((note) => note.content.attachments.map((attachment) => ({ ...describeAttachment(attachment), noteId: note.id, noteTitle: titleOrFirstLine(note) })))
+            .flatMap((note) => note.content.attachments.map((attachment) => ({ ...describeAttachment(attachment), noteId: note.id, noteTitle: listedTitle(note) })))
             .filter((attachment) => (toolArguments.kind === undefined || attachment.kind === toolArguments.kind) && foldForSearch(attachment.fileName).includes(fileName));
           return { totalCount: found.length, attachments: found.slice(offset, nextOffset), ...(nextOffset < found.length ? { nextOffset } : {}) };
         },

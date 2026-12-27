@@ -3,13 +3,12 @@
 import { type DueGroup, dueItemsOf, groupDueItems, DUE_GROUPS } from "../../core/notes/dueItems";
 import { DUE_MARK, dueTimeAsDate } from "../../core/notes/dueTimes";
 import { summarizeNote } from "../../core/notes/noteQueries";
-import { titleOrFirstLine } from "../../core/notes/noteTitles";
 import { MAX_LISTED_NOTES } from "./noteLists";
 import { ALWAYS_CURRENT, type NoteTool } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
 import { objectSchema, optionalTime } from "./toolArguments";
 
-export function dueItemTool({ repository }: NoteToolContext): NoteTool {
+export function dueItemTool({ repository, includesExcerpts, listedTitle }: NoteToolContext): NoteTool {
   return {
     name: "list_due_items",
     title: "List what is due",
@@ -34,7 +33,7 @@ export function dueItemTool({ repository }: NoteToolContext): NoteTool {
         run: async () => {
           const groups = groupDueItems(dueItemsOf(repository.notes().map(summarizeNote)), new Date());
           const items = statuses.flatMap((status) => groups[status].filter(({ dueAt }) => isInRange(dueAt)).map(({ noteId, dueAt, task }) => ({
-            noteId, title: titleOrFirstLine(repository.note(noteId)!), dueAt, status, ...(task === null ? {} : { task: task.text }),
+            noteId, title: listedTitle(repository.note(noteId)!), dueAt, status, ...(task === null || !includesExcerpts ? {} : { task: task.text }),
           })));
           return { totalCount: items.length, items: items.slice(0, MAX_LISTED_NOTES) };
         },

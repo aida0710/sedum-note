@@ -8,8 +8,10 @@
 //   2. MCP の手順（server/discover、tools/list、tools/call）で、メモの作成・検索・読み取り・書き換え・ゴミ箱が通る
 //   3. 同時に送った要求と、大きな添付が通り、メモと添付をリソースとしても読める
 //   4. 有効のまま設定（完全な削除を許す、トークンの作り直し、ポート）を変えると、窓口に反映される
-//   5. 窓の最小化を頼んだあとも応答が返る（Xvfb には窓の管理が無いので、実際に最小化されているかは分からない）
-//   6. アプリをロックすると窓口が閉じる
+//   5. 「毎回確認」にした操作は、画面のカードで許可したときだけ行われる
+//   6. クライアントを足すと、別のトークンと別の許可（読み取り専用）でつながり、削除するとつながらなくなる
+//   7. 窓の最小化を頼んだあとも応答が返る（Xvfb には窓の管理が無いので、実際に最小化されているかは分からない）
+//   8. アプリをロックすると窓口が閉じる
 
 import { writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -27,7 +29,16 @@ const PROTOCOL_VERSION = "2026-07-28";
 
 const app = await WebDriverSession.start("http://127.0.0.1:14444", { browserName: "wry", "tauri:options": { application: "/app/sedum-note" } });
 const execute = (script) => app.command("POST", "/execute/sync", { script, args: [] });
-const clickButton = async (text) => app.click(await app.waitForXPath(`//button[normalize-space()='${text}']`, 30_000));
+// 確認のダイアログに同じ名前のボタンがあるときは、withinXPath で囲みを指す。
+const clickButton = async (text, withinXPath = "") => app.click(await app.waitForXPath(`${withinXPath}//button[normalize-space()='${text}']`, 30_000));
+const DIALOG = "//*[@role='dialog' or @role='alertdialog']";
+const lastClientXPath = "(//details[contains(@class, 'mcp-client')])[last()]";
+// 選択欄は、WebKitGTK の一覧を開かずに値を入れる（React が気付くよう、値の設定はブラウザの元の処理を通す）。
+const chooseOption = (selector, value) => execute(`
+  const select = document.querySelector(${JSON.stringify(selector)});
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, ${JSON.stringify(value)});
+  select.dispatchEvent(new Event("change", { bubbles: true }));`);
+const shownTokens = async () => [...(await execute(`return document.querySelector(".settings").innerText`)).matchAll(/Bearer ([0-9a-f]{64})/g)].map((match) => match[1]);
 const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 // 接続そのものを試す（fetch は、前の要求の接続を使い回して待ち続けることがある）。
@@ -73,10 +84,10 @@ try {
   // MCP の欄は、設定の AI のページにある。
   await app.click(await app.waitForXPath("//button[@aria-label='設定']", 60_000));
   await app.click(await app.waitForXPath("//nav[@aria-label='設定のページ']//button[normalize-space(.)='AI']", 30_000));
-  await app.click(await app.waitForXPath("//label[contains(., 'MCPサーバーを起動する')]/input", 30_000));
+  await app.click(await app.waitForXPath("//input[@id='mcp-enabled']", 30_000));
   await clickButton("トークンを表示");
   await pause(1_000);
-  let token = /Bearer ([0-9a-f]{64})/.exec(await execute(`return document.querySelector(".settings").innerText`))?.[1];
+  let [token] = await shownTokens();
   expect(Boolean(token), "the settings screen shows a 256-bit token");
   writeFileSync(`${outputDirectory}/mcp-settings.png`, await app.screenshotPng());
 
@@ -127,13 +138,15 @@ try {
   expect(noteResource.text.startsWith("# MCP から作ったメモ") && Buffer.from(fileResource.blob, "base64").toString() === "a,b", "resources/read returns the note and the attachment");
 
   // 4. 有効のまま設定を変える。
-  await app.click(await app.waitForXPath("//label[contains(., '完全な削除も許可する')]/input", 10_000));
+  await app.click(await app.waitForXPath("//summary[contains(., '詳しい設定')]", 10_000));
+  await chooseOption("select[id$='-permanentDelete']", "allow");
   await pause(1_500);
   const toolsAfterAllowing = (await post("tools/list", {}, { token })).message.result.tools.map((tool) => tool.name);
   expect(toolsAfterAllowing.includes("delete_note_permanently"), "after allowing permanent deletion, that tool is listed");
   await clickButton("トークンを再生成");
+  await clickButton("トークンを再生成", DIALOG);
   await pause(1_500);
-  const renewedToken = /Bearer ([0-9a-f]{64})/.exec(await execute(`return document.querySelector(".settings").innerText`))?.[1];
+  const [renewedToken] = await shownTokens();
   expect(renewedToken !== token && (await post("server/discover", {}, { token })).status === 401, "after renewing the token, the old token is refused");
   expect((await post("server/discover", {}, { token: renewedToken })).status === 200, "and the new token is accepted");
   token = renewedToken;
@@ -146,7 +159,43 @@ try {
   expect((await post("server/discover", {}, { token })).status === 200 && (await connectionTo(DEFAULT_PORT)) === "ECONNREFUSED", "after changing the port, only the new port is open");
   writeFileSync(`${outputDirectory}/mcp-settings-port.png`, await app.screenshotPng());
 
-  // 5. 窓を最小化した状態。
+  // 5. 毎回確認。
+  await chooseOption("select[id^='mcp-permission'][id$='-edit']", "ask");
+  await pause(1_500);
+  const approvedCall = callTool("append_to_note", { noteId: created.noteId, markdown: "許可した行" });
+  await app.waitForXPath("//*[contains(@class, 'mcp-approvals')]", 15_000);
+  writeFileSync(`${outputDirectory}/mcp-approval.png`, await app.screenshotPng());
+  await clickButton("許可");
+  await approvedCall;
+  const rejectedCall = callTool("append_to_note", { noteId: created.noteId, markdown: "拒否した行" }).then(() => "done", (error) => String(error));
+  await clickButton("拒否");
+  const rejection = await rejectedCall;
+  const afterApprovals = (await callTool("get_note", { noteId: created.noteId })).markdown;
+  expect(rejection.includes("did not approve") && afterApprovals.includes("許可した行") && !afterApprovals.includes("拒否した行"), "a call that asks runs only when it is allowed in the app window");
+  await chooseOption("select[id^='mcp-permission'][id$='-edit']", "allow");
+
+  // 6. もう 1 つのクライアント。
+  await clickButton("クライアントを追加");
+  await app.type(await app.waitForXPath(`${DIALOG}//input`, 10_000), "調べもの用");
+  await clickButton("追加", DIALOG);
+  await pause(1_500);
+  await clickButton("トークンを表示", lastClientXPath);
+  await app.click(await app.waitForXPath(`${lastClientXPath}//input[starts-with(@id, 'mcp-read-only')]`, 10_000));
+  await pause(1_500);
+  writeFileSync(`${outputDirectory}/mcp-second-client.png`, await app.screenshotPng());
+  const readOnlyToken = (await shownTokens()).at(-1);
+  const readOnlyTools = (await post("tools/list", {}, { token: readOnlyToken })).message.result.tools;
+  expect(readOnlyToken !== token && readOnlyTools.length > 0 && readOnlyTools.every((tool) => tool.annotations.readOnlyHint), `the second client has its own token and only reading tools (${readOnlyTools.length})`);
+  await clickButton("クライアントを削除", lastClientXPath);
+  await clickButton("削除", DIALOG);
+  await pause(1_500);
+  expect((await post("server/discover", {}, { token: readOnlyToken })).status === 401 && (await post("server/discover", {}, { token })).status === 200, "after deleting it, only its token is refused");
+  await app.click(await app.waitForXPath("//summary[contains(., 'AIクライアントの操作の記録')]", 10_000));
+  const callLog = await execute(`return document.querySelector(".mcp-call-log").innerText`);
+  expect(callLog.includes("MCP から作ったメモ") && callLog.includes("許可されなかったため"), "the settings screen lists what the clients did");
+  writeFileSync(`${outputDirectory}/mcp-call-log.png`, await app.screenshotPng());
+
+  // 7. 窓を最小化した状態。
   await app.command("POST", "/window/minimize", {});
   await pause(5_000);
   const startedAt = Date.now();
@@ -154,8 +203,9 @@ try {
   expect(whileMinimized.totalCount === 1, `a request is answered after asking to minimize the window (${Date.now() - startedAt} ms)`);
   await app.command("POST", "/window/maximize", {});
 
-  // 6. ロックすると閉じる。
-  await clickButton("ロック");
+  // 8. ロックすると閉じる。
+  await app.click(await app.waitForXPath("//nav[@aria-label='設定のページ']//button[normalize-space(.)='セキュリティ']", 30_000));
+  await clickButton("今すぐロック");
   await pause(1_500);
   expect((await connectionTo(port)) === "ECONNREFUSED", "after locking the app, the endpoint is closed (connections are refused)");
 } finally {

@@ -23,6 +23,6 @@ const readInParts = (tool: NoteTool): NoteTool => ({
 });
 
 export function createChatNoteTools(repository: NoteRepository): NoteTool[] {
-  return createNoteTools(repository, { includesPermanentDelete: true, changedBy: "ai", passesFileContents: false })
+  return createNoteTools(repository, { includesPermanentDelete: true, changedBy: "ai", passesFileContents: false, includesExcerpts: true })
     .map((tool) => (TOOLS_RETURNING_LONG_TEXT.includes(tool.name) ? readInParts(tool) : tool));
 }

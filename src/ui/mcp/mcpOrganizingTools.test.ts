@@ -1,10 +1,11 @@
-// メモの整理のツール（複製・結合・期限・プロパティ・リンク・まとめての変更・ノートブック・タグ・保存した検索）の試験。
+// メモの整理のツール（複製・結合・期限・プロパティ・リンク・まとめての変更・ノートブック・タグ・保存した検索・バックアップ）の試験。
 
 import { describe, expect, it, vi } from "vitest";
 import { dueTimeOf } from "../../core/notes/dueTimes";
+import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { bodyJsonOf } from "../noteTools/documentJson";
 import { findPatternMatches, type PatternSearch } from "../noteTools/patternMatches";
-import { toolsOver, writeBlocks } from "./mcpToolFixtures";
+import { toolsOfClient, toolsOver, writeBlocks } from "./mcpToolFixtures";
 
 const MISSING_ID = "0".repeat(32);
 
@@ -270,5 +271,13 @@ describe("MCP のメモの履歴", () => {
     expect((await run("get_note", { noteId })).markdown).toBe("一行目");
     expect((await repository.noteVersions(noteId)).map(({ reason }) => reason)).toContain("restore");
     await expect(run("get_note_history", { noteId, versionId: MISSING_ID })).rejects.toThrow("no version with that id");
+  });
+});
+
+describe("MCP のバックアップのツール", () => {
+  it("利用者が保存をやめたら、保存していないことを返す", async () => {
+    const { repository } = await newTestRepository();
+    const { run } = toolsOfClient({ repository, saveBackup: async () => ({ isSaved: false, noteCount: 3, missingAttachmentCount: 1 }) });
+    expect(await run("create_backup")).toEqual({ saved: false, noteCount: 3, missingAttachmentCount: 1 });
   });
 });
