@@ -11,9 +11,10 @@ function sentText(content: SentContent): string {
   return typeof content === "string" ? content : content.flatMap((block) => (block.type === "text" ? [String(block.text)] : [])).join("\n\n");
 }
 
-// 送った発言の中の、添えたメモの ID と本文の版（<note id="…" … bodyRevision="…">）。
+// 送った会話の中で、最後に添えたメモの ID と本文の版（<note id="…" … bodyRevision="…">）。
 function attachedNote(body: ChatRequestBody): { noteId: string; bodyRevision: string } {
-  const [, noteId, bodyRevision] = /<note id=\\?"([0-9a-f]{32})\\?" title=\\?"[^"]*" bodyRevision=\\?"([0-9a-f]+)/.exec(JSON.stringify(body.messages))!;
+  const tags = JSON.stringify(body.messages).matchAll(/<note id=\\?"([0-9a-f]{32})\\?" title=\\?"[^"]*" bodyRevision=\\?"([0-9a-f]+)/g);
+  const [, noteId, bodyRevision] = [...tags].at(-1)!;
   return { noteId: noteId!, bodyRevision: bodyRevision! };
 }
 
@@ -198,7 +199,7 @@ test("Claude の API をつなぎ先にして会話を続けられ、答えを�
   // API キーをどのヘッダーに入れるかは SDK が決める。入れたキーが送られていることだけを確かめる。
   expect(Object.values(requests[0]!.headers).some((value) => value.includes("test-key"))).toBe(true);
   expect(requests[0]!.body).toMatchObject({ model: "claude-opus-5-5", stream: true, fallbacks: "default" });
-  expect(sentText(requests[0]!.body.messages[0]!.content)).toContain('title="買い物" open="true">');
+  expect(sentText(requests[0]!.body.messages[0]!.content)).toMatch(/title="買い物" bodyRevision="[0-9a-f]+" open="true">/);
   expect(sentText(requests[0]!.body.messages[0]!.content)).toContain("牛乳と卵を買って帰る。");
 
   // 続けて聞くと、前のやり取りも一緒に送る。
@@ -286,7 +287,7 @@ test("選択した文字と、「@」で指定したメモを、文脈として�
   await expect(chat(page).locator(".ai-message.assistant .ai-message-text")).toHaveText(["はい。"]);
 
   const sent = sentText(requests[0]!.body.messages[0]!.content);
-  expect(sent).toContain('title="旅行の計画">\n出発は 8 月 3 日。\n</note>');
+  expect(sent).toMatch(/title="旅行の計画" bodyRevision="[0-9a-f]+">\n出発は 8 月 3 日。\n<\/note>/);
   expect(sent).toContain('<selection note="持ち物">\n充電器\n</selection>');
   expect(sent).not.toContain("パスポート");
   expect(sent.endsWith("これは要る？")).toBe(true);
