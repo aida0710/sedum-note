@@ -2,30 +2,25 @@
 // Markdown の表は列ごとにしか揃え方を持てないので、セルごとではなく列ごとに付ける。
 
 import type { Editor } from "@tiptap/react";
-import { selectedRect } from "@tiptap/pm/tables";
+import { selectedRect, type TableMap } from "@tiptap/pm/tables";
 
-export type ColumnAlignment = "left" | "center" | "right";
+export const COLUMN_ALIGNMENTS = ["left", "center", "right"] as const;
+export type ColumnAlignment = (typeof COLUMN_ALIGNMENTS)[number];
+
+// left から right の前までの列にかかる、全部のセルの位置（表の中での位置）。結合したセルは複数のマスを占めるので、同じセルを
+// 2 回書き換えないように、位置で数える。
+export function cellPositionsInColumns(map: TableMap, { left, right }: { left: number; right: number }): number[] {
+  return [...new Set(map.map.filter((_, square) => square % map.width >= left && square % map.width < right))];
+}
 
 export function setColumnAlignment(editor: Editor, alignment: ColumnAlignment): boolean {
   return editor.chain().focus().command(({ state, tr, dispatch }) => {
     if (!editor.isActive("table")) {
       return false;
     }
-    const { map, table, tableStart, left, right } = selectedRect(state);
-    // 結合したセルは複数のマスを占めるので、同じセルを 2 回書き換えないように位置で数える。
-    const cellPositions = new Set<number>();
-    for (let row = 0; row < map.height; row += 1) {
-      for (let column = left; column < right; column += 1) {
-        cellPositions.add(map.map[row * map.width + column] as number);
-      }
-    }
+    const { map, tableStart, left, right } = selectedRect(state);
     if (dispatch) {
-      for (const cellPosition of cellPositions) {
-        const cell = table.nodeAt(cellPosition);
-        if (cell) {
-          tr.setNodeMarkup(tableStart + cellPosition, null, { ...cell.attrs, align: alignment });
-        }
-      }
+      cellPositionsInColumns(map, { left, right }).forEach((cellPosition) => tr.setNodeAttribute(tableStart + cellPosition, "align", alignment));
     }
     return true;
   }).run();
@@ -35,5 +30,5 @@ export function setColumnAlignment(editor: Editor, alignment: ColumnAlignment): 
 export function columnAlignmentAtSelection(editor: Editor): ColumnAlignment | null {
   const attributes = editor.isActive("tableHeader") ? editor.getAttributes("tableHeader") : editor.getAttributes("tableCell");
   const alignment = attributes.align;
-  return alignment === "left" || alignment === "center" || alignment === "right" ? alignment : null;
+  return COLUMN_ALIGNMENTS.find((candidate) => candidate === alignment) ?? null;
 }

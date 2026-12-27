@@ -3,8 +3,6 @@
 
 import { NoteToolError, type ToolArguments } from "./noteTool";
 
-const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
-
 export const ID_SCHEMA = { type: "string", description: "32 hexadecimal characters" };
 // ID か null（「無し」を選ぶ引数）。
 export const NULLABLE_ID_SCHEMA = { type: ["string", "null"], description: "32 hexadecimal characters, or null" };
@@ -45,6 +43,8 @@ export function boundedInteger(toolArguments: ToolArguments, name: string, range
   }
   return Math.min(range.maximum, Math.max(range.minimum, Math.round(value)));
 }
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 // 日時の引数を、比べられる形（UTC の ISO 8601）にする。日付だけなら、このパソコンの時刻でその日の始まり。
 export function optionalTime(toolArguments: ToolArguments, name: string): string | undefined {

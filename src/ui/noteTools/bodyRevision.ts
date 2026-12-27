@@ -8,6 +8,16 @@ export function bodyRevisionOf(body: Y.XmlFragment): string {
   return textFingerprint(comparableJson(bodyJsonOf(body)));
 }
 
+// 本文の一部だけを読んだ AI に渡す版。読んだ所を直すのには使えるが、本文の全体の差し替えには使えない（読んでいない所を、
+// 知らないうちに消させないため）。
+const PARTIAL_READ_PREFIX = "partial-";
+
+export const partialBodyRevisionOf = (body: Y.XmlFragment): string => `${PARTIAL_READ_PREFIX}${bodyRevisionOf(body)}`;
+export const isPartialBodyRevision = (revision: string): boolean => revision.startsWith(PARTIAL_READ_PREFIX);
+export const isRevisionOf = (body: Y.XmlFragment, revision: string): boolean => revision === (isPartialBodyRevision(revision) ? partialBodyRevisionOf(body) : bodyRevisionOf(body));
+// 渡された版と同じ種類（全体を読んだ・一部を読んだ）の、今の本文の版。
+export const revisionLike = (body: Y.XmlFragment, revision: string): string => (isPartialBodyRevision(revision) ? partialBodyRevisionOf(body) : bodyRevisionOf(body));
+
 // 文字から決まる 53 ビットの値（cyrb53）を、16 進で返す。書き換わったことに気付くためのもので、改ざんを防ぐものではない。
 // WebCrypto のハッシュは結果を待つ必要があり、確かめてから書くまでの間に本文が変わりうるので使わない。
 function textFingerprint(text: string): string {

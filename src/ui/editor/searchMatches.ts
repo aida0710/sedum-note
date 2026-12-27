@@ -34,7 +34,7 @@ const WORD_END = "(?![\\p{L}\\p{N}_])";
 
 const NO_MATCH: SearchResult = { matches: [], invalidPattern: false };
 
-function escapeRegex(text: string): string {
+export function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

@@ -30,6 +30,13 @@ function searchDescription(preview: Extract<NoteToolPreview, { kind: "searchNote
   return preview.tag !== null ? translate("ai.tool.searchTag", { tag: preview.tag }) : translate("ai.tool.searchAll");
 }
 
+function additionDescription({ title, characterCount: count, heading, atStart }: Extract<NoteToolPreview, { kind: "appendToNote" }>): string {
+  if (heading !== undefined) {
+    return translate("ai.tool.addToNoteSection", { title: titleText(title), heading, count });
+  }
+  return translate(atStart ? "ai.tool.addToNoteStart" : "ai.tool.appendToNote", { title: titleText(title), count });
+}
+
 // 何をする呼び出しか。準備できなかった呼び出し（preview が無い）は、ツールの名前で書く。
 export function toolCallDescription(preview: NoteToolPreview | null, toolName: string): string {
   if (preview === null) {
@@ -49,11 +56,31 @@ export function toolCallDescription(preview: NoteToolPreview | null, toolName: s
     case "updateNote":
       return translate("ai.tool.updateNote", { title: titleText(preview.title), fields: preview.changes.map((change) => updatedFieldText(change.field)).join(translate("ai.tool.fieldSeparator")) });
     case "appendToNote":
-      return translate("ai.tool.appendToNote", { title: titleText(preview.title), count: preview.characterCount });
+      return additionDescription(preview);
     case "replaceNoteBody":
       return translate("ai.tool.replaceNoteBody", { title: titleText(preview.title) });
     case "checkBodyChange":
       return translate("ai.tool.checkBodyChange", { title: titleText(preview.title) });
+    case "readNoteBlocks":
+      return translate("ai.tool.readNote", { title: titleText(preview.title) });
+    case "checkTasks":
+      return translate(preview.checked ? "ai.tool.checkTasks" : "ai.tool.uncheckTasks", { title: titleText(preview.title), count: preview.taskCount });
+    case "replaceTextInNotes":
+      return translate("ai.tool.replaceTextInNotes", { oldText: preview.oldText, newText: preview.newText, noteCount: preview.noteCount, count: preview.replacementCount });
+    case "checkTextReplacement":
+      return translate("ai.tool.checkTextReplacement", { oldText: preview.oldText, newText: preview.newText });
+    case "editTable":
+      return translate("ai.tool.editTable", { title: titleText(preview.title), operation: translate(`ai.tool.table.${preview.operation}`) });
+    case "listAttachments":
+      return translate("ai.tool.listAttachments");
+    case "readAttachment":
+      return translate("ai.tool.readAttachment", { title: titleText(preview.title), fileName: preview.fileName });
+    case "addAttachment":
+      return translate("ai.tool.addAttachment", { title: titleText(preview.title), fileName: preview.fileName });
+    case "updateAttachment":
+      return preview.newFileName === preview.fileName
+        ? translate("ai.tool.layOutAttachment", { title: titleText(preview.title), fileName: preview.fileName })
+        : translate("ai.tool.renameAttachment", { title: titleText(preview.title), fileName: preview.fileName, newFileName: preview.newFileName });
     case "moveNoteToTrash":
       return translate("ai.tool.moveNoteToTrash", { title: titleText(preview.title) });
     case "restoreNoteFromTrash":

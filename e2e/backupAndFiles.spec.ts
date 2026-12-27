@@ -3,6 +3,7 @@ import { basename } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { PAGE_ORIGIN } from "./devServer";
 import { createNoteButton, insertFromSlashMenu, openSettingsPage } from "./devices";
+import { twoPagePdf } from "./samplePdf";
 
 // 1x1 の PNG。
 const ONE_PIXEL_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -186,17 +187,6 @@ test("メモを HTML とテキストで書き出せる。HTML は書式と添付
   expect(text.fileName).toBe("書き出しのメモ.txt");
   expect(text.text).toBe("書き出しのメモ\n\n持ち物\n日焼け止め\n");
 });
-
-// 2 ページの、最小の PDF。相互参照の表は付けていない（読む側が作り直す）。
-function twoPagePdf(): Buffer {
-  const objects = [
-    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj",
-    "2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj",
-    "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>\nendobj",
-    "4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] >>\nendobj",
-  ];
-  return Buffer.from(`%PDF-1.4\n${objects.join("\n")}\ntrailer\n<< /Root 1 0 R /Size 5 >>\n%%EOF\n`, "latin1");
-}
 
 test("添付した PDF は、メモの中でプレビューを開いて、ページを送り、拡大できる", async ({ page }) => {
   await startLocalVault(page);

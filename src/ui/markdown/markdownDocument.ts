@@ -163,6 +163,10 @@ export function bodyToMarkdown(body: Y.XmlFragment, context: BodyExportContext):
   return exportDocumentToMarkdown(bodyToExportDocument(body, context), context);
 }
 
+export function documentToMarkdown(document: JSONContent, context: BodyExportContext): string {
+  return exportDocumentToMarkdown(documentToExportDocument(document, context), context);
+}
+
 // エディタの文書の一番上のブロックを、1 つずつ Markdown にする。2 つの文書をブロックごとに比べるのに使う
 // （AI の直しの差分）。脚注の番号は、ブロックごとに 1 から振る。
 export function documentBlocksToMarkdown(document: JSONContent, context: BodyExportContext): string[] {

@@ -3,20 +3,42 @@
 import type { VersionChangedBy } from "../../core/local/localStore";
 import type { NoteRepository } from "../../core/notes/noteRepository";
 import { withCheckedArguments } from "./argumentValidation";
+import { attachmentTools } from "./attachmentTools";
 import { noteChangeTools, permanentDeleteTool } from "./noteChangeTools";
 import type { NoteTool } from "./noteTool";
 import { createNoteToolContext } from "./noteToolContext";
+import { createNoteBodyEditor } from "./noteBodyEdit";
+import { noteBodyTools } from "./noteBodyTools";
+import { noteBlocksEditTool, noteBlocksReadTool } from "./noteBlockTools";
 import { noteReadTools } from "./noteReadTools";
+import { tableEditTool, tableReadTool } from "./tableTools";
+import { taskCheckTool } from "./taskCheckTool";
+import { textReplacementTool } from "./textReplacementTool";
 
 export type NoteToolOptions = {
   // 完全な削除（元に戻せない）のツールを一覧に入れるか。
   includesPermanentDelete: boolean;
   // ツールを使うもの。本文を変える前に残す履歴に、誰が変えたかとして書く。
   changedBy: Extract<VersionChangedBy, "ai" | "mcp">;
+  // ファイルの中身をそのまま渡せる相手か（attachmentTools.ts）。
+  passesFileContents: boolean;
 };
 
 export function createNoteTools(repository: NoteRepository, options: NoteToolOptions): NoteTool[] {
   const context = createNoteToolContext(repository);
-  const tools = [...noteReadTools(context), ...noteChangeTools(context, options.changedBy), ...(options.includesPermanentDelete ? [permanentDeleteTool(context)] : [])];
+  const editNoteBody = createNoteBodyEditor(context, options.changedBy);
+  const tools = [
+    ...noteReadTools(context),
+    noteBlocksReadTool(context),
+    ...noteChangeTools(context),
+    ...noteBodyTools(context, editNoteBody, options.changedBy),
+    noteBlocksEditTool(context, editNoteBody),
+    taskCheckTool(context, editNoteBody),
+    tableReadTool(context),
+    tableEditTool(context, editNoteBody),
+    ...attachmentTools(context, editNoteBody, options),
+    textReplacementTool(context, options.changedBy),
+    ...(options.includesPermanentDelete ? [permanentDeleteTool(context)] : []),
+  ];
   return tools.map(withCheckedArguments);
 }

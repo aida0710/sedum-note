@@ -64,7 +64,7 @@ import { PasteUndoStep } from "./pasteUndoStep";
 const codeHighlighter = createLowlight(common);
 
 // 幅を決めていない列と、ドラッグで縮められる列の、一番狭い幅（px）。1〜2 文字が入る幅にする。
-const TABLE_CELL_MIN_WIDTH = 72;
+export const TABLE_CELL_MIN_WIDTH = 72;
 // 列の境目をつかめる幅（px。境目の左右それぞれ）。既定の 5px では、マウスを境目にぴったり合わせないとつかめなかった。
 const TABLE_RESIZE_HANDLE_WIDTH = 8;
 

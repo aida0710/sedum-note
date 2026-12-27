@@ -5,7 +5,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type * as Y from "yjs";
 import { documentSchema } from "../editor/documentSchema";
-import { type BodyExportContext, bodyToMarkdown, documentBlockMarkdowns, type MarkdownImportContext, type MarkdownImportProblem, markdownToBodyBlocks } from "../markdown/markdownDocument";
+import { type BodyExportContext, bodyToMarkdown, documentBlockMarkdowns, documentToMarkdown, type ImportedBlockIds, type MarkdownImportContext, type MarkdownImportProblem, markdownToBodyBlocks } from "../markdown/markdownDocument";
 import { type BlockHunk, diffBlocks } from "./blockDiff";
 import { type BodyLosses, bodyLossesBetween } from "./bodyLosses";
 import { type BlockReader, mergeBlocks } from "./bodyMerge";
@@ -44,7 +44,6 @@ export async function createBodyChangeProposal({ body, markdown, exportContext, 
   const [theirs, base] = [await readMarkdown(markdown, importContext), await readMarkdown(bodyToMarkdown(body, exportContext), importContext)];
   const merged = await mergeBlocks({ ours: oldDocument.content ?? [], base: base.blocks, theirs: theirs.blocks }, blockReaderOf(exportContext, importContext));
   const newDocument = bodyDocumentOf(merged.blocks);
-  const knownProblems = new Set(base.problems.map(({ href }) => href));
   return {
     baseRevision,
     newDocument,
@@ -53,14 +52,49 @@ export async function createBodyChangeProposal({ body, markdown, exportContext, 
     newBlocks: merged.newMarkdowns,
     hunks: diffBlocks(merged.oldMarkdowns, merged.newMarkdowns),
     losses: bodyLossesBetween(oldDocument, newDocument),
-    problems: theirs.problems.filter(({ href }) => !knownProblems.has(href)),
+    problems: problemsNotIn(base.problems, theirs.problems),
   };
 }
 
+type KnownBodyChange = { body: Y.XmlFragment; newDocument: JSONContent; exportContext: BodyExportContext; problems?: MarkdownImportProblem[] };
+
+// 直したあとの文書が決まっているとき（ブロックを足した、表の列を動かした、など）の案。
+export function bodyChangeTo({ body, newDocument, exportContext, problems = [] }: KnownBodyChange): BodyChangeProposal {
+  const oldDocument = bodyJsonOf(body);
+  const markdownsOf = (document: JSONContent) => documentBlockMarkdowns(document, exportContext).map((markdown) => markdown ?? "");
+  const [oldBlocks, newBlocks] = [markdownsOf(oldDocument), markdownsOf(newDocument)];
+  return {
+    baseRevision: bodyRevisionOf(body),
+    newDocument,
+    isChanged: !isSameJson(oldDocument, newDocument),
+    oldBlocks,
+    newBlocks,
+    hunks: diffBlocks(oldBlocks, newBlocks),
+    losses: bodyLossesBetween(oldDocument, newDocument),
+    problems,
+  };
+}
+
+type BlocksRewrite = { blocks: JSONContent[]; markdown: string; exportContext: BodyExportContext; importContext: MarkdownImportContext };
+
+// 続いて並んだブロックを、渡された Markdown のとおりに直す（本文の全体の差し替えと同じ突き合わせを、そのブロックの中だけでする）。
+export async function rewrittenBlocks({ blocks, markdown, exportContext, importContext }: BlocksRewrite): Promise<{ blocks: JSONContent[]; problems: MarkdownImportProblem[] }> {
+  const theirs = await readMarkdown(markdown, importContext);
+  const base = await readMarkdown(documentToMarkdown({ type: "doc", content: blocks }, exportContext), importContext);
+  const merged = await mergeBlocks({ ours: blocks, base: base.blocks, theirs: theirs.blocks }, blockReaderOf(exportContext, importContext));
+  return { blocks: merged.blocks, problems: problemsNotIn(base.problems, theirs.problems) };
+}
+
+// 今の本文に前からあるものは、直したせいではないので、知らせない。
+function problemsNotIn(known: MarkdownImportProblem[], problems: MarkdownImportProblem[]): MarkdownImportProblem[] {
+  const knownHrefs = new Set(known.map(({ href }) => href));
+  return problems.filter(({ href }) => !knownHrefs.has(href));
+}
+
 // Markdown を本文のブロックとして読み、読めなかったものも返す。
-export async function readMarkdown(markdown: string, importContext: MarkdownImportContext): Promise<{ blocks: JSONContent[]; problems: MarkdownImportProblem[] }> {
+export async function readMarkdown(markdown: string, importContext: MarkdownImportContext, blockIds: ImportedBlockIds = "keep"): Promise<{ blocks: JSONContent[]; problems: MarkdownImportProblem[] }> {
   const problems: MarkdownImportProblem[] = [];
-  const blocks = await markdownToBodyBlocks(markdown, { ...importContext, reportProblem: (problem) => problems.push(problem) }, "keep");
+  const blocks = await markdownToBodyBlocks(markdown, { ...importContext, reportProblem: (problem) => problems.push(problem) }, blockIds);
   return { blocks, problems };
 }
 
@@ -71,7 +105,7 @@ export function bodyDocumentOf(blocks: JSONContent[]): JSONContent {
   return document;
 }
 
-function blockReaderOf(exportContext: BodyExportContext, importContext: MarkdownImportContext): BlockReader {
+export function blockReaderOf(exportContext: BodyExportContext, importContext: MarkdownImportContext): BlockReader {
   // 同じブロックを、組を決めるときと比べるときに何度も書き出すので、控えておく。
   const knownMarkdowns = new WeakMap<JSONContent, string | null>();
   const markdownOf = (block: JSONContent): string | null => {

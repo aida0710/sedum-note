@@ -3,28 +3,14 @@ import "fake-indexeddb/auto";
 import { prosemirrorJSONToYXmlFragment } from "@tiptap/y-tiptap";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
-import type { McpTool } from "../../core/mcp/mcpServer";
 import { appendAttachmentFile, appendAttachmentImage, appendParagraph } from "../../core/notes/bodyFixtures";
 import { ATTACHMENT_IMAGE_NODE, bodyPlainText } from "../../core/notes/bodyText";
-import type { NoteRepository } from "../../core/notes/noteRepository";
 import { newTestRepository } from "../../core/notes/repositoryFixtures";
 import { documentSchema } from "../editor/documentSchema";
 import { bodyRevisionOf } from "../noteTools/bodyRevision";
 import { bodyJsonOf } from "../noteTools/documentJson";
 import { createMcpNoteTools } from "./mcpNoteTools";
-
-async function toolsOver(allowPermanentDelete = false): Promise<{ repository: NoteRepository; run: (name: string, toolArguments?: Record<string, unknown>) => Promise<any> }> {
-  const { repository } = await newTestRepository();
-  const tools = createMcpNoteTools(repository, { allowPermanentDelete });
-  const run = async (name: string, toolArguments: Record<string, unknown> = {}) => {
-    const tool: McpTool | undefined = tools.find((candidate) => candidate.name === name);
-    if (!tool) {
-      throw new Error(`no tool ${name}`);
-    }
-    return tool.run(toolArguments);
-  };
-  return { repository, run };
-}
+import { toolsOver, writeBlocks } from "./mcpToolFixtures";
 
 describe("MCP のメモのツール", () => {
   it("メモを作り、検索して、Markdown で読める", async () => {
@@ -159,10 +145,6 @@ describe("MCP で本文を読んで書き戻したときに残るもの", () => 
 });
 
 const MISSING_ID = "0".repeat(32);
-
-function writeBlocks(body: Y.XmlFragment, blocks: Array<Record<string, unknown>>) {
-  prosemirrorJSONToYXmlFragment(documentSchema(), { type: "doc", content: blocks }, body);
-}
 
 describe("MCP の本文の読み書きで、中身を取り違えない・失わない", () => {
   it("記号を含む文字を、エスケープせずに返す。書式と読み違える字だけをエスケープし、format が text なら画面に出るとおりの文字を返す", async () => {

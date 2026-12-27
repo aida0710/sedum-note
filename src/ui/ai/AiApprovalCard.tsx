@@ -34,6 +34,11 @@ function ApprovalDetails({ item }: { item: AiApprovalItem }) {
           ))}
         </ul>
       );
+    case "replaceTextInNotes": {
+      const titles = preview.titles.join(translate("ai.approval.listSeparator"));
+      const otherCount = preview.noteCount - preview.titles.length;
+      return <p className="hint">{otherCount > 0 ? translate("ai.approval.replaceTextInNotesMore", { titles, count: otherCount }) : translate("ai.approval.replaceTextInNotes", { titles })}</p>;
+    }
     case "moveNoteToTrash":
       return <p className="hint">{translate("ai.approval.trashNote")}</p>;
     case "deleteNotebook":

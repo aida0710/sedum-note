@@ -2,6 +2,7 @@
 // 添付は ID を指すリンク（sedum-note://attachment/<ID>）にし、戻すときは、どこかのメモに貼ってある添付へ戻す。
 
 import type { NoteRepository } from "../../core/notes/noteRepository";
+import { IMAGE_ALIGNMENTS, type ImageAlignment } from "../editor/imageResize";
 import { ATTACHMENT_HREF_PREFIX, type BodyExportContext, createMarkdownEscapeReducer, type MarkdownImportContext } from "./markdownDocument";
 
 export function markdownExportContextOf(repository: NoteRepository): BodyExportContext {
@@ -36,8 +37,7 @@ export function markdownImportContextOf(repository: NoteRepository): MarkdownImp
 const MISSING_NOTE_TITLE = "missing note";
 
 // 写真の幅（px）と配置を、リンク先の後ろに書いた形（?width=320&align=left）。決めていないものは書かない。
-const DEFAULT_IMAGE_ALIGNMENT = "center";
-const IMAGE_ALIGNMENTS: readonly string[] = ["left", DEFAULT_IMAGE_ALIGNMENT, "right"];
+const DEFAULT_IMAGE_ALIGNMENT: ImageAlignment = "center";
 
 function layoutQueryOf({ width, align }: { width: number | null; align: string | null }): string {
   const parameters = new URLSearchParams();
@@ -54,5 +54,5 @@ function imageLayoutOf(query: string): { width?: number; align?: string } {
   const parameters = new URLSearchParams(query);
   const width = Math.round(Number(parameters.get("width")));
   const align = parameters.get("align") ?? "";
-  return { ...(width > 0 ? { width } : {}), ...(IMAGE_ALIGNMENTS.includes(align) ? { align } : {}) };
+  return { ...(width > 0 ? { width } : {}), ...(IMAGE_ALIGNMENTS.some((alignment) => alignment === align) ? { align } : {}) };
 }

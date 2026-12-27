@@ -6,6 +6,7 @@
 // 聞いてから run するか、聞かずに run するか、run せずに断る。
 
 import type { BodyChangeProposal } from "./noteBodyChange";
+import type { TableOperation } from "./tableTools";
 
 // ツールの種類。チャットの許可は、この種類ごとに設定で選ぶ（読む・作る/直す・ゴミ箱とノートブックの削除・完全な削除）。
 export type NoteToolCategory = "read" | "edit" | "trash" | "permanentDelete";
@@ -20,6 +21,11 @@ export class NoteToolError extends Error {
   }
 }
 
+// 文字にできない結果（写真）。渡し方は、ツールを使う側が決める。
+export class NoteToolMedia {
+  constructor(readonly description: Record<string, unknown>, readonly media: { mimeType: string; bytes: Uint8Array }) {}
+}
+
 // 承認のカードと、会話の中の活動の行に出す、呼び出しの中身。メモの本文の写しは入れない（会話に残すため）。
 export type NoteToolPreview =
   | { kind: "searchNotes"; query: string | null; notebookName: string | null; tag: string | null; inTrash: boolean }
@@ -28,8 +34,14 @@ export type NoteToolPreview =
   | { kind: "listTags" }
   | { kind: "createNote"; title: string; notebookName: string; characterCount: number }
   | { kind: "updateNote"; noteId: string; title: string; changes: Array<{ field: "title" | "notebook" | "pinned" | "bookmarked"; before: string; after: string }> }
-  | { kind: "appendToNote"; noteId: string; title: string; characterCount: number }
-  | { kind: "replaceNoteBody" | "checkBodyChange"; noteId: string; title: string }
+  | { kind: "appendToNote"; noteId: string; title: string; characterCount: number; heading?: string; atStart?: boolean }
+  | { kind: "replaceNoteBody" | "checkBodyChange" | "readNoteBlocks"; noteId: string; title: string }
+  | { kind: "editTable"; noteId: string; title: string; operation: TableOperation }
+  | { kind: "listAttachments" }
+  | { kind: "readAttachment" | "addAttachment"; noteId: string; title: string; fileName: string }
+  | { kind: "updateAttachment"; noteId: string; title: string; fileName: string; newFileName: string }
+  | { kind: "checkTasks"; noteId: string; title: string; taskCount: number; checked: boolean }
+  | { kind: "replaceTextInNotes" | "checkTextReplacement"; oldText: string; newText: string; noteCount: number; replacementCount: number; titles: string[] }
   | { kind: "moveNoteToTrash" | "restoreNoteFromTrash" | "deleteNotePermanently"; noteId: string; title: string }
   | { kind: "createNotebook"; name: string; parentName: string | null }
   | { kind: "renameNotebook"; notebookId: string; before: string; after: string }
@@ -37,13 +49,13 @@ export type NoteToolPreview =
 
 export type PreparedNoteToolCall = {
   preview: NoteToolPreview;
-  // 本文の差分の案（replace_note_body だけ）。承認のカードで、変わるブロックの前と後を見せるのに使う。会話には残さない。
+  // 本文の差分の案（1 つのメモの本文を直すツールだけ）。承認のカードで、変わるブロックの前と後を見せるのに使う。会話には残さない。
   bodyChange?: BodyChangeProposal;
   // 変えるツールの呼び出しだが、試すだけで何も変えない（dryRun）。
   changesNothing?: boolean;
   // 準備したあとで、対象が変わっていないか。変わっていたら run しない（本文の差分の案など、準備のときの中身に頼る呼び出し）。
   isCurrent: () => boolean;
-  // 実際に行い、呼び出し側へ返す結果（JSON にできる値）を返す。
+  // 実際に行い、呼び出し側へ返す結果（JSON にできる値か NoteToolMedia）を返す。
   run: () => Promise<unknown>;
 };
 

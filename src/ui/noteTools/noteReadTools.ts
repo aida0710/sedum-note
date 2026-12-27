@@ -8,7 +8,8 @@ import { ATTACHMENT_HREF_PREFIX } from "../markdown/markdownDocument";
 import { noteSearchTool } from "./noteSearchTool";
 import { ALWAYS_CURRENT, type NoteTool } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
-import { boundedInteger, NOTE_ID_PROPERTY, objectSchema } from "./toolArguments";
+import { type TextRange, textPartOf, textRangeArgument } from "./textPart";
+import { NOTE_ID_PROPERTY, objectSchema } from "./toolArguments";
 import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 const BODY_FORMATS = ["markdown", "text"] as const;
@@ -16,8 +17,8 @@ type BodyFormat = (typeof BODY_FORMATS)[number];
 
 export function noteReadTools(context: NoteToolContext): NoteTool[] {
   const { repository, noteOf, describeNote, markdownOf } = context;
-  const bodyOf = (note: LiveNote, format: BodyFormat, range: BodyRange) => {
-    const { part, ...rest } = bodyPartOf(format === "text" ? bodyPlainText(note.body) : markdownOf(note), range);
+  const bodyOf = (note: LiveNote, format: BodyFormat, range: TextRange) => {
+    const { part, ...rest } = textPartOf(format === "text" ? bodyPlainText(note.body) : markdownOf(note), range);
     const isWhole = rest.totalCharacters === undefined;
     return { [format]: part, ...rest, ...(format === "markdown" && isWhole ? { bodyRevision: bodyRevisionOf(note.body) } : {}) };
   };
@@ -37,12 +38,11 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
       }, ["noteId"]),
       prepare: async (toolArguments) => {
         const note = noteOf(toolArguments);
-        const offset = boundedInteger(toolArguments, "offset", { minimum: 0, maximum: Number.MAX_SAFE_INTEGER, fallback: 0 });
-        const maxCharacters = boundedInteger(toolArguments, "maxCharacters", { minimum: 1, maximum: Number.MAX_SAFE_INTEGER, fallback: Number.MAX_SAFE_INTEGER });
+        const range = textRangeArgument(toolArguments);
         return {
           preview: { kind: "readNote", noteId: note.id, title: titleOrFirstLine(note) },
           isCurrent: ALWAYS_CURRENT,
-          run: async () => ({ ...describeNote(note), ...bodyOf(note, toolArguments.format === "text" ? "text" : "markdown", { offset, maxCharacters }), attachments: note.content.attachments }),
+          run: async () => ({ ...describeNote(note), ...bodyOf(note, toolArguments.format === "text" ? "text" : "markdown", range), attachments: note.content.attachments }),
         };
       },
     },
@@ -83,19 +83,4 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
       }),
     },
   ];
-}
-
-type BodyRange = { offset: number; maxCharacters: number };
-type BodyPart = { part: string; offset?: number; totalCharacters?: number; truncated?: boolean; nextOffset?: number };
-
-// 本文のうち、offset から maxCharacters 字まで。全体を返すときは part だけ。一部だけを返すときは、全体の長さと、続きがあれば次に
-// 読む位置を添える。
-function bodyPartOf(bodyText: string, { offset, maxCharacters }: BodyRange): BodyPart {
-  const part = bodyText.slice(offset, offset + maxCharacters);
-  const nextOffset = offset + part.length;
-  if (offset === 0 && nextOffset >= bodyText.length) {
-    return { part };
-  }
-  const truncated = nextOffset < bodyText.length;
-  return { part, offset, totalCharacters: bodyText.length, truncated, ...(truncated ? { nextOffset } : {}) };
 }

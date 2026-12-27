@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { createNoteButton, createNoteOnDesktop, openSettingsPage, PASSPHRASE, PHONE_VIEWPORT, startLocalVault } from "./devices";
+import { createNoteButton, createNoteOnDesktop, insertBodyHtml, openSettingsPage, PASSPHRASE, PHONE_VIEWPORT, startLocalVault } from "./devices";
+import { twoPagePdf } from "./samplePdf";
 
 // 試験では AI の提供元へつながない。届いた要求を覚えて、ストリーミングの形の決まった答えを返す。
 
@@ -725,6 +726,46 @@ test("開いていないメモも、検索して読み、差分を承認して�
   await activities.nth(2).click();
   await expect(page.getByPlaceholder("タイトル")).toHaveValue("沖縄旅行");
   await expect(page.locator(".ProseMirror p")).toHaveText(["沖縄は 8 月 3 日に出発", "日焼け止めを持つ"]);
+});
+
+test("AI が添付の PDF の文字を読み、開いているメモの表に行を足せる。表の列の幅は残り、エディタの取り消しで戻せる", async ({ page }) => {
+  const resultIn = <Result>(body: ChatRequestBody) => JSON.parse(String(lastToolResults(body)[0]!.content)) as Result;
+  const callTool = (name: string, input: object): ToolAnswer => ({ text: "", toolCalls: [{ id: `toolu_${name}`, name, input }] });
+  let noteId = "";
+  const requests = await mockClaudeApi(page, [
+    (body) => {
+      ({ noteId } = attachedNote(body));
+      return callTool("list_attachments", { noteId, kind: "pdf" });
+    },
+    (body) => callTool("read_attachment", { attachmentId: resultIn<{ attachments: Array<{ attachmentId: string }> }>(body).attachments[0]!.attachmentId }),
+    () => callTool("get_table", { noteId }),
+    (body) => callTool("edit_table", { noteId, bodyRevision: resultIn<{ bodyRevision: string }>(body).bodyRevision, operation: "insertRows", lines: [["Grape", "7"]] }),
+    "足しました。",
+  ]);
+  await startLocalVault(page);
+  await createNoteOnDesktop(page, "在庫");
+  await page.locator('input[type="file"]:not([accept])').setInputFiles({ name: "stock.pdf", mimeType: "application/pdf", buffer: twoPagePdf(["Apple 3", "Grape 7"]) });
+  await expect(page.locator(".attachment-file")).toContainText("stock.pdf");
+  await insertBodyHtml(page, '<table><tr><th colwidth="200"><p>品名</p></th><th><p>数</p></th></tr><tr><td colwidth="200"><p>Apple</p></td><td><p>3</p></td></tr></table>');
+  await enableAi(page);
+  await page.getByLabel("APIキー").fill("test-key");
+  await saveAiSettingsAndOpenChat(page, "在庫");
+  await chat(page).getByRole("textbox", { name: "AIへのメッセージ" }).fill("資料にあって表に無いものを、表に足して");
+  await page.keyboard.press("Enter");
+
+  await expect(approvalCard(page)).toContainText("「在庫」の表を編集（行の追加）");
+  await expect(chat(page).locator(".ai-tool-activity").nth(1)).toContainText("「在庫」の添付ファイル「stock.pdf」を読む");
+  expect(resultIn<{ text: string }>(requests[2]!.body).text).toBe("Apple 3\n\nGrape 7");
+  const cells = page.locator(".ProseMirror table").locator("th, td");
+  await expect(cells).toHaveText(["品名", "数", "Apple", "3"]);
+  await approvalCard(page).getByRole("button", { name: "許可", exact: true }).click();
+  await expect(cells).toHaveText(["品名", "数", "Apple", "3", "Grape", "7"]);
+  await expect(cells.first()).toHaveAttribute("colwidth", "200");
+  await expect(chat(page).locator(".ai-message.assistant .ai-message-text").last()).toHaveText("足しました。");
+
+  await cells.first().click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(cells).toHaveText(["品名", "数", "Apple", "3"]);
 });
 
 test("承認を待っている間に止めると、何も変えずに止まり、次の発言では止めた呼び出しの結果を AI に返す。thinking ブロックは署名ごと送り返す", async ({ page }) => {

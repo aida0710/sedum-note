@@ -1,37 +1,20 @@
-// メモとノートブックを変えるツール（作る、題やノートブックを変える、本文に足す・差し替える、ゴミ箱、ノートブックの作成・名前の変更・削除、
-// 完全な削除）。本文の差し替えは、変わったブロックだけを入れ替える（noteBodyChange.ts）。本文に足す・差し替える前と後に、
-// その状態を履歴に残す。後の状態には誰が変えたか（changedBy）を付ける（メモの「…」の履歴から戻せ、利用者の編集と見分けられる）。
+// メモとノートブックを変えるツール（作る、題やノートブックを変える、ゴミ箱、ノートブックの作成・名前の変更・削除、完全な削除）。
+// 今ある本文を直すツールは、noteBodyTools.ts など。
 
-import type { VersionChangedBy } from "../../core/local/localStore";
-import type { LiveNote } from "../../core/notes/noteRecords";
 import type { NoteChanges } from "../../core/notes/noteRepository";
-import { appendMarkdownToBody } from "../markdown/appendMarkdown";
-import { ATTACHMENT_HREF_PREFIX, type MarkdownImportProblem } from "../markdown/markdownDocument";
-import { describeBodyChange } from "./bodyChangeReport";
+import { titleOrFirstLine } from "../../core/notes/noteTitles";
 import { bodyRevisionOf } from "./bodyRevision";
 import { writeBodyDocument } from "./bodyWriter";
 import { markdownWarnings } from "./markdownWarnings";
-import { applyBodyChange, bodyDocumentOf, createBodyChangeProposal, isBodyChangeCurrent, readMarkdown } from "./noteBodyChange";
+import { bodyDocumentOf, readMarkdown } from "./noteBodyChange";
 import { ALWAYS_CURRENT, type NoteTool, NoteToolError } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
 import { ID_SCHEMA, NOTE_ID_PROPERTY, NULLABLE_ID_SCHEMA, objectSchema, optionalBoolean, optionalString, requiredString } from "./toolArguments";
-import { titleOrFirstLine } from "../../core/notes/noteTitles";
 
 const yesNo = (value: boolean): string => (value ? "yes" : "no");
 
-// AI が読んだあと（案を作ったあと）で本文が変わったときの知らせ。AI は読み直して、もう一度呼べる。
-const STALE_BODY_MESSAGE = "the body changed after you read it, so nothing was written; read the note again with get_note and make your change to the new body";
-
-const BODY_REVISION_SCHEMA = { type: "string", description: "The bodyRevision that came with the body you read (from get_note, or from the last call that wrote this body)" };
-
-export function noteChangeTools(context: NoteToolContext, changedBy: VersionChangedBy): NoteTool[] {
-  const { repository, noteOf, notebookOf, notebookIdArgument, notebookName, describeNoteAfterChange, trashWarnings, exportContext, importContext } = context;
-  // AI が読んだときの本文のままでなければ断る。
-  const ensureBodyRevision = (note: LiveNote, bodyRevision: string) => {
-    if (bodyRevisionOf(note.body) !== bodyRevision) {
-      throw new NoteToolError(STALE_BODY_MESSAGE);
-    }
-  };
+export function noteChangeTools(context: NoteToolContext): NoteTool[] {
+  const { repository, noteOf, notebookOf, notebookIdArgument, notebookName, describeNoteAfterChange, trashWarnings, importContext } = context;
   return [
     {
       name: "create_note",
@@ -107,104 +90,6 @@ export function noteChangeTools(context: NoteToolContext, changedBy: VersionChan
             await repository.updateNote(note.id, changes);
             await repository.flush();
             return { ...describeNoteAfterChange(note), warnings: trashWarnings(note) };
-          },
-        };
-      },
-    },
-    {
-      name: "append_to_note",
-      title: "Append to a note",
-      description: "Adds Markdown to the end of a note's body without changing what is already there. Prefer this over replace_note_body when only adding.",
-      category: "edit",
-      destructiveHint: false,
-      inputSchema: objectSchema({
-        ...NOTE_ID_PROPERTY,
-        markdown: { type: "string" },
-        bodyRevision: { ...BODY_REVISION_SCHEMA, description: `${BODY_REVISION_SCHEMA.description}. Optional: when given, nothing is added if the body has changed since, and the result carries the new bodyRevision` },
-      }, ["noteId", "markdown"]),
-      prepare: async (toolArguments) => {
-        const note = noteOf(toolArguments);
-        const markdown = requiredString(toolArguments, "markdown");
-        const readRevision = optionalString(toolArguments, "bodyRevision");
-        const ensureReadBody = () => {
-          if (readRevision !== undefined) {
-            ensureBodyRevision(note, readRevision);
-          }
-        };
-        ensureReadBody();
-        return {
-          preview: { kind: "appendToNote", noteId: note.id, title: titleOrFirstLine(note), characterCount: markdown.length },
-          isCurrent: () => readRevision === undefined || bodyRevisionOf(note.body) === readRevision,
-          run: async () => {
-            const problems: MarkdownImportProblem[] = [];
-            await repository.captureVersionBeforeChange(note.id);
-            ensureReadBody();
-            await appendMarkdownToBody(markdown, note.body, { ...importContext, reportProblem: (problem) => problems.push(problem) });
-            const bodyRevision = bodyRevisionOf(note.body);
-            await repository.captureVersionAfterChange(note.id, changedBy);
-            return {
-              ...describeNoteAfterChange(note),
-              // 読んでいない本文の版を渡すと、読まずに差し替えられるようになるので、AI が本文の全体を知っているときだけ返す。
-              ...(readRevision === undefined ? {} : { bodyRevision }),
-              warnings: [...trashWarnings(note), ...markdownWarnings(problems)],
-            };
-          },
-        };
-      },
-    },
-    {
-      name: "replace_note_body",
-      title: "Replace a note's body",
-      description: `Replaces the whole body with the given Markdown, as returned by get_note with your changes made. Only what differs is rewritten, so the rest keeps formatting that Markdown cannot show (text colors, table column widths, merged cells, columns). The previous body is kept in the note's history on this device. Attachments stay only if their ${ATTACHMENT_HREF_PREFIX}<id> links are kept. A " ^id" mark at the end of a line is the ID that links from other notes point to; keep it on its block, or those links lose their target. The result lists what changed, and the attachments and formatting that were lost. Use dryRun to see that without writing.`,
-      category: "edit",
-      destructiveHint: true,
-      inputSchema: objectSchema({
-        ...NOTE_ID_PROPERTY,
-        markdown: { type: "string", description: "The complete new body" },
-        bodyRevision: BODY_REVISION_SCHEMA,
-        dryRun: { type: "boolean", description: "true reports what would change and writes nothing" },
-      }, ["noteId", "markdown", "bodyRevision"]),
-      prepare: async (toolArguments) => {
-        const note = noteOf(toolArguments);
-        const markdown = requiredString(toolArguments, "markdown");
-        const isDryRun = optionalBoolean(toolArguments, "dryRun") ?? false;
-        ensureBodyRevision(note, requiredString(toolArguments, "bodyRevision"));
-        const bodyChange = await createBodyChangeProposal({ body: note.body, markdown, exportContext, importContext });
-        const isCurrent = () => repository.note(note.id)?.body === note.body && isBodyChangeCurrent(note.body, bodyChange);
-        const describeResult = () => {
-          const { warnings, ...change } = describeBodyChange(bodyChange);
-          return { ...describeNoteAfterChange(note), bodyRevision: bodyRevisionOf(note.body), ...change, warnings: [...trashWarnings(note), ...warnings] };
-        };
-        if (isDryRun) {
-          return {
-            preview: { kind: "checkBodyChange", noteId: note.id, title: titleOrFirstLine(note) },
-            changesNothing: true,
-            isCurrent: ALWAYS_CURRENT,
-            run: async () => ({ dryRun: true, ...describeResult() }),
-          };
-        }
-        const ensureCurrent = () => {
-          if (!isCurrent()) {
-            throw new NoteToolError(STALE_BODY_MESSAGE);
-          }
-        };
-        return {
-          preview: { kind: "replaceNoteBody", noteId: note.id, title: titleOrFirstLine(note) },
-          bodyChange,
-          isCurrent,
-          run: async () => {
-            if (!bodyChange.isChanged) {
-              return describeResult();
-            }
-            // 履歴に残すのを待つ間に、本文が変わることがある（エディタで書いている、ほかのデバイスから届く）。前と後で確かめる。
-            ensureCurrent();
-            await repository.captureVersionBeforeChange(note.id);
-            ensureCurrent();
-            applyBodyChange(note.body, bodyChange);
-            // 履歴に残すのを待つ間に利用者が書いた分を、AI が知っていることにしないよう、書いた直後の版を返す。
-            const result = describeResult();
-            await repository.captureVersionAfterChange(note.id, changedBy);
-            return { ...result, ...describeNoteAfterChange(note) };
           },
         };
       },
