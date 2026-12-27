@@ -1,6 +1,6 @@
 // MCP のプロンプト（クライアントの画面で、利用者が選んで送る定型の頼み方）。利用者が読んで選ぶものなので、文は画面の言語で書く。
 
-import type { McpPrompt } from "../../core/mcp/mcpServer";
+import type { McpPrompt } from "../../core/mcp/mcpDefinition";
 import { translate } from "../i18n/translate";
 
 export function createMcpNotePrompts(): McpPrompt[] {

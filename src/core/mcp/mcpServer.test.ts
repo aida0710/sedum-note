@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { handleMcpRequest, MCP_PROTOCOL_VERSION, type McpServerDefinition, McpToolError, McpToolMedia } from "./mcpServer";
+import type { McpHttpRequest } from "./jsonRpc";
+import { type McpServerDefinition, McpToolError, McpToolMedia } from "./mcpDefinition";
+import { handleMcpRequest, handleMcpRequestWhileLocked } from "./mcpServer";
+import { MCP_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "./protocolVersions";
 
 const MISSING_FILE_URI = "note://broken";
 
@@ -68,7 +71,7 @@ describe("handleMcpRequest", () => {
     expect(status).toBe(200);
     expect(message.id).toBe(7);
     expect(message.result).toMatchObject({
-      resultType: "complete", supportedVersions: [MCP_PROTOCOL_VERSION], capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: "notes",
+      resultType: "complete", supportedVersions: SUPPORTED_PROTOCOL_VERSIONS, capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: "notes",
       _meta: { "io.modelcontextprotocol/serverInfo": { name: "sedum-note", version: "0.2.0" } },
     });
   });
@@ -151,23 +154,71 @@ describe("handleMcpRequest", () => {
     expect(await call("tools/call", { name: "echo", arguments: { text: "a" } }, { "mcp-name": "other" })).toMatchObject({ status: 400, message: { error: { code: -32020 } } });
   });
 
-  it("対応していない版と、initialize で始める以前の版のクライアントには、対応する版を伝えて断る", async () => {
-    const olderMeta = { ...META, "io.modelcontextprotocol/protocolVersion": "2025-11-25" };
-    const older = await call("tools/list", { _meta: olderMeta }, { "mcp-protocol-version": "2025-11-25" });
-    expect(older).toMatchObject({ status: 400, message: { error: { code: -32022, data: { supported: [MCP_PROTOCOL_VERSION], requested: "2025-11-25" } } } });
-    const legacy = await handleMcpRequest({
-      headers: {}, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }),
-    }, server);
-    expect(JSON.parse(legacy.body).error).toMatchObject({ code: -32022, data: { supported: [MCP_PROTOCOL_VERSION] } });
+  it("対応していない版には、対応する版を伝えて断る", async () => {
+    const unknownMeta = { ...META, "io.modelcontextprotocol/protocolVersion": "2099-01-01" };
+    const refused = await call("tools/list", { _meta: unknownMeta }, { "mcp-protocol-version": "2099-01-01" });
+    expect(refused).toMatchObject({ status: 400, message: { error: { code: -32022, data: { supported: SUPPORTED_PROTOCOL_VERSIONS, requested: "2099-01-01" } } } });
   });
 
-  it("JSON でない本文と、版を名乗らない要求を断る。応答の要らない知らせは受け取るだけ", async () => {
+  it("JSON でない本文と、最新の版なのに本文で版を名乗らない要求を断る。応答の要らない知らせは受け取るだけ", async () => {
     expect((await handleMcpRequest({ headers: {}, body: "not json" }, server)).status).toBe(400);
-    const withoutMeta = await handleMcpRequest({
-      headers: { "mcp-method": "tools/list" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    }, server);
-    expect(JSON.parse(withoutMeta.body).error.code).toBe(-32602);
+    expect(await call("tools/list", { _meta: undefined })).toMatchObject({ status: 400, message: { error: { code: -32602 } } });
     const notification = await handleMcpRequest({ headers: {}, body: JSON.stringify({ jsonrpc: "2.0", method: "notifications/whatever" }) }, server);
     expect(notification).toEqual({ status: 202, body: "" });
+  });
+});
+
+type LegacyCall = { method: string; params?: Record<string, unknown>; version?: string };
+
+async function callLegacy({ method, params, version }: LegacyCall, answer = (request: McpHttpRequest) => handleMcpRequest(request, server)) {
+  const response = await answer({ headers: version ? { "mcp-protocol-version": version } : {}, body: JSON.stringify({ jsonrpc: "2.0", id: 7, method, params }) });
+  return { status: response.status, message: JSON.parse(response.body) };
+}
+
+describe("initialize で始める以前の版", () => {
+  it("initialize に、クライアントの求める版で答える。対応していない版なら、対応している中で最も新しい版で答える", async () => {
+    const { status, message } = await callLegacy({ method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {} } });
+    expect(status).toBe(200);
+    expect(message.result).toEqual({
+      protocolVersion: "2025-06-18", capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: "notes", serverInfo: { name: "sedum-note", version: "0.2.0" },
+    });
+    expect((await callLegacy({ method: "initialize", params: { protocolVersion: "2024-11-05" } })).message.result.protocolVersion).toBe("2025-11-25");
+  });
+
+  it("ツールを、版をヘッダーで名乗る要求でも、版を名乗らない要求でも呼べる", async () => {
+    const params = { name: "echo", arguments: { text: "こんにちは" } };
+    for (const version of ["2025-11-25", undefined]) {
+      expect((await callLegacy({ method: "tools/call", params, version })).message.result).toEqual({
+        content: [{ type: "text", text: expect.stringContaining("こんにちは") }], structuredContent: { echoed: "こんにちは" }, isError: false,
+      });
+    }
+    expect((await callLegacy({ method: "ping", version: "2025-11-25" })).message.result).toEqual({});
+  });
+
+  it("失敗は、200 の応答の中に書いて返す", async () => {
+    expect(await callLegacy({ method: "tasks/list", version: "2025-11-25" })).toMatchObject({ status: 200, message: { error: { code: -32601 } } });
+    expect(await callLegacy({ method: "resources/read", params: { uri: "note://none" }, version: "2025-11-25" })).toMatchObject({ status: 200, message: { error: { code: -32002 } } });
+  });
+});
+
+describe("handleMcpRequestWhileLocked", () => {
+  const whileLocked = (request: McpHttpRequest) => handleMcpRequestWhileLocked(request, server);
+
+  it("ツールの呼び出しに、ロック中だと AI が読める結果で答える", async () => {
+    const { status, message } = await callLegacy({ method: "tools/call", params: { name: "echo", arguments: { text: "a" } } }, whileLocked);
+    expect(status).toBe(200);
+    expect(message.result).toMatchObject({ isError: true, content: [{ type: "text", text: expect.stringContaining("locked") }] });
+  });
+
+  it("つなぎ始める要求と一覧には、ロック中だという失敗で答える", async () => {
+    for (const method of ["initialize", "tools/list"]) {
+      expect((await callLegacy({ method }, whileLocked)).message.error.message).toContain("locked");
+    }
+    const modern = await whileLocked({
+      headers: { "mcp-protocol-version": MCP_PROTOCOL_VERSION, "mcp-method": "server/discover" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "server/discover", params: { _meta: META } }),
+    });
+    expect(modern.status).toBe(200);
+    expect(JSON.parse(modern.body).error.message).toContain("locked");
   });
 });

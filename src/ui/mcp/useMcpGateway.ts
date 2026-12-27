@@ -1,23 +1,25 @@
-// ロックを解除している間、設定で有効にしてあれば MCP の窓口を開く。ロックすると（この hook が外れると）閉じる。
+// ロックを解除している間、設定で有効にしてあれば MCP の窓口を開く。ロックすると（この hook が外れると）閉じ、
+// ロック中用の窓口（LockedMcpGateway.tsx）に替わる。
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { exportBackup } from "../../core/backup/vaultBackup";
-import { handleMcpRequest, type McpHttpResponse } from "../../core/mcp/mcpServer";
+import type { McpHttpResponse } from "../../core/mcp/jsonRpc";
+import { handleMcpRequest } from "../../core/mcp/mcpServer";
 import { isMcpClientExpired, type McpClient, type McpSettings, readMcpSettings, writeMcpSettings } from "../../core/vault/mcpSettings";
 import type { UnlockedVault } from "../../core/vault/vaultSession";
-import { describeErrorReason } from "../i18n/describeError";
 import { translate } from "../i18n/translate";
 import { limitToNotebooks } from "../noteTools/notebookLimitedRepository";
 import { type AcceptedMcpClient, type McpGatewayRequest, setMcpGatewayClients, startMcpGateway } from "../platform/mcpGateway";
 import { saveBackupFile } from "../shared/saveBackupFile";
 import { useStoredValue } from "../shared/useStoredValue";
-import { APP_VERSION } from "../update/appVersion";
 import { createMcpCallOrder } from "./mcpCallOrder";
 import { createMcpNotePrompts } from "./mcpNotePrompts";
 import { createMcpNoteResources } from "./mcpNoteResources";
 import { createMcpNoteTools, type McpCallReport, permittedNoteTools, serverInstructionsFor } from "./mcpNoteTools";
+import { MCP_SERVER_IDENTITY } from "./mcpServerIdentity";
 import { type PendingMcpApproval, useMcpApprovals } from "./useMcpApprovals";
 import { type McpCallLogControl, useMcpCallLog } from "./useMcpCallLog";
+import { useOpenMcpGateway } from "./useOpenMcpGateway";
 
 export type McpGatewayControl = {
   // 読み込むまでは null。
@@ -39,7 +41,6 @@ const acceptedClientsOf = (clients: McpClient[]): AcceptedMcpClient[] => clients
 const refusal = (status: number, message: string): McpHttpResponse => ({ status, body: JSON.stringify({ error: message }) });
 
 export function useMcpGateway(vault: UnlockedVault): McpGatewayControl {
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { repository, masterKey, localStore } = vault;
   const source = useMemo(() => ({
     read: () => readMcpSettings(localStore, masterKey, translate("mcp.client.firstName")),
@@ -61,8 +62,7 @@ export function useMcpGateway(vault: UnlockedVault): McpGatewayControl {
     const usableRepository = client.notebookIds === null ? repository : limitToNotebooks(repository, client.notebookIds);
     const { runTool, inOrder } = callOrderOf(request);
     return handleMcpRequest(request, {
-      name: "sedum-note",
-      version: APP_VERSION,
+      ...MCP_SERVER_IDENTITY,
       instructions: serverInstructionsFor(client),
       tools: createMcpNoteTools(usableRepository, { client, inOrder, reportCall, saveBackup, requestApproval: (question) => askForApproval({ client, origin: request, question }) }),
       resources: createMcpNoteResources({ repository: usableRepository, client, reportCall }),
@@ -71,38 +71,15 @@ export function useMcpGateway(vault: UnlockedVault): McpGatewayControl {
     });
   };
   // 設定やリポジトリが変わっても、窓口は開き直さずに答え方だけ入れ替える
-  // （開き直すと、クライアントがつないだままの接続に応答が返らなくなる）。
+  // （開き直すと、応答を待っている要求が取り消される）。
   const latestAnswer = useRef(answer);
   latestAnswer.current = answer;
 
   // 窓口を開くポート。無効なら null。
   const port = settings?.enabled ? settings.port : null;
-  const latestClients = useRef(clients);
-  latestClients.current = clients;
-
-  // 有効な間だけ、窓口を開く。
-  useEffect(() => {
-    if (port === null) {
-      return;
-    }
-    let stop: (() => Promise<void>) | null = null;
-    let cancelled = false;
-    setErrorMessage(null);
-    startMcpGateway({ port, clients: acceptedClientsOf(latestClients.current), handle: (request) => latestAnswer.current(request) }).then(
-      (started) => {
-        if (cancelled) {
-          void started();
-        } else {
-          stop = started;
-        }
-      },
-      (error: unknown) => setErrorMessage(describeErrorReason(error)),
-    );
-    return () => {
-      cancelled = true;
-      void stop?.();
-    };
-  }, [port]);
+  const errorMessage = useOpenMcpGateway({
+    port, open: (portToOpen) => startMcpGateway({ port: portToOpen, clients: acceptedClientsOf(clients), handle: (request) => latestAnswer.current(request) }),
+  });
 
   // クライアントを足す・消す、トークンを作り直したら、開いている窓口に伝える。
   useEffect(() => {

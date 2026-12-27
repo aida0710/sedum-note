@@ -13,6 +13,9 @@ import { McpClientAccessSettings } from "./McpClientAccessSettings";
 
 const HIDDEN_TOKEN = "•".repeat(12);
 
+// クライアントに設定する、URL とヘッダー。
+const connectionInfo = (port: number, token: string): string => `${mcpEndpointUrl(port)}\nAuthorization: Bearer ${token}`;
+
 type McpClientCardProps = {
   client: McpClient;
   port: number;
@@ -63,12 +66,12 @@ export function McpClientCard({ client, port, repository, permittedToolNames, in
       <div className="mcp-settings-rows">
         <div className="field">
           <span className="field-label">{translate("mcp.connection")}</span>
-          <pre>{`${mcpEndpointUrl(port)}\nAuthorization: Bearer ${tokenShown ? client.token : HIDDEN_TOKEN}`}</pre>
+          <pre>{connectionInfo(port, tokenShown ? client.token : HIDDEN_TOKEN)}</pre>
           <span className="hint">{translate("mcp.connectionHint")}</span>
         </div>
         <div className="mcp-client-actions">
           <button type="button" className="secondary-button" onClick={() => setTokenShown(!tokenShown)}>{translate(tokenShown ? "mcp.hideToken" : "mcp.showToken")}</button>
-          <button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(client.token)}>{translate("mcp.copyToken")}</button>
+          <button type="button" className="secondary-button" onClick={() => void navigator.clipboard.writeText(connectionInfo(port, client.token))}>{translate("mcp.copyConnection")}</button>
           <button type="button" className="danger-button" onClick={() => void renewToken()}>{translate("mcp.renewToken")}</button>
         </div>
         <SettingCheckboxRow controlId={`mcp-read-only-${client.id}`} label={translate("mcp.client.readOnly")} hint={translate("mcp.client.readOnlyHint")}

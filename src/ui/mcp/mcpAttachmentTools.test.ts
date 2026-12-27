@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { McpToolMedia } from "../../core/mcp/mcpServer";
+import { McpToolMedia } from "../../core/mcp/mcpDefinition";
 import { base64ToBytes, bytesToBase64 } from "../../core/crypto/base64";
 import { appendAttachmentFile, appendAttachmentImage } from "../../core/notes/bodyFixtures";
 import { bodyJsonOf } from "../noteTools/documentJson";

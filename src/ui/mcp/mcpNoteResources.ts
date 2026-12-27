@@ -3,7 +3,7 @@
 // 一覧に並べるのはメモだけ。添付は、メモの中のリンクを読める。
 
 import { bytesToBase64 } from "../../core/crypto/base64";
-import { McpToolError, type McpResource, type McpResourceContents, type McpResourceProvider } from "../../core/mcp/mcpServer";
+import { McpToolError, type McpResource, type McpResourceContents, type McpResourceProvider } from "../../core/mcp/mcpDefinition";
 import { filterNotes } from "../../core/notes/noteFilter";
 import { summarizeNote } from "../../core/notes/noteQueries";
 import type { LiveNote } from "../../core/notes/noteRecords";
