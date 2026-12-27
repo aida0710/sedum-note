@@ -5,7 +5,10 @@
 // MCP は prepare のあとすぐ run する。チャットは、設定の許可（ai/aiToolCalls.ts）に従って、
 // 聞いてから run するか、聞かずに run するか、run せずに断る。
 
+import type { PropertyType } from "../../core/notes/noteProperties";
 import type { BodyChangeProposal } from "./noteBodyChange";
+import type { ShownFieldChange } from "./noteFieldArguments";
+import type { ShownNotebookChange } from "./notebookTools";
 import type { TableOperation } from "./tableTools";
 
 // ツールの種類。チャットの許可は、この種類ごとに設定で選ぶ（読む・作る/直す・ゴミ箱とノートブックの削除・完全な削除）。
@@ -33,7 +36,10 @@ export type NoteToolPreview =
   | { kind: "listNotebooks" }
   | { kind: "listTags" }
   | { kind: "createNote"; title: string; notebookName: string; characterCount: number }
-  | { kind: "updateNote"; noteId: string; title: string; changes: Array<{ field: "title" | "notebook" | "pinned" | "bookmarked"; before: string; after: string }> }
+  | { kind: "updateNote"; noteId: string; title: string; changes: ShownFieldChange[] }
+  | { kind: "updateNotes"; noteCount: number; updates: Array<{ title: string; changes: ShownFieldChange[] }> }
+  | { kind: "duplicateNote" | "createNoteFromTemplate"; noteId: string; title: string }
+  | { kind: "mergeNotes"; noteId: string; title: string; noteCount: number; titles: string[] }
   | { kind: "appendToNote"; noteId: string; title: string; characterCount: number; heading?: string; atStart?: boolean }
   | { kind: "replaceNoteBody" | "checkBodyChange" | "readNoteBlocks"; noteId: string; title: string }
   | { kind: "editTable"; noteId: string; title: string; operation: TableOperation }
@@ -42,9 +48,20 @@ export type NoteToolPreview =
   | { kind: "updateAttachment"; noteId: string; title: string; fileName: string; newFileName: string }
   | { kind: "checkTasks"; noteId: string; title: string; taskCount: number; checked: boolean }
   | { kind: "replaceTextInNotes" | "checkTextReplacement"; oldText: string; newText: string; noteCount: number; replacementCount: number; titles: string[] }
+  | { kind: "renameTag" | "checkTagRename"; tag: string; newTag: string; noteCount: number; replacementCount: number; titles: string[] }
+  | { kind: "listNoteLinks"; brokenOnly: boolean }
+  | { kind: "readNoteLinks" | "readNoteHistory"; noteId: string; title: string }
+  | { kind: "listDueItems" | "listSavedSearches" | "listBulkChanges" }
+  | { kind: "createSavedSearch" | "deleteSavedSearch"; name: string }
+  | { kind: "restoreNoteVersion"; noteId: string; title: string; writtenAt: string }
+  | { kind: "importNotes"; fileNames: string[] }
+  | { kind: "exportNotes" | "undoBulkChange" | "moveNotesToTrash" | "restoreNotesFromTrash"; noteCount: number; titles: string[] }
   | { kind: "moveNoteToTrash" | "restoreNoteFromTrash" | "deleteNotePermanently"; noteId: string; title: string }
   | { kind: "createNotebook"; name: string; parentName: string | null }
   | { kind: "renameNotebook"; notebookId: string; before: string; after: string }
+  | { kind: "updateNotebook"; notebookId: string; name: string; changes: ShownNotebookChange[] }
+  | { kind: "addNotebookProperty" | "changeNotebookProperty"; notebookId: string; notebookName: string; propertyName: string; type: PropertyType; options: string[] }
+  | { kind: "deleteNotebookProperty"; notebookId: string; notebookName: string; propertyName: string }
   | { kind: "deleteNotebook"; notebookId: string; name: string; noteCount: number; childCount: number };
 
 export type PreparedNoteToolCall = {

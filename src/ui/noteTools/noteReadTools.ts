@@ -16,7 +16,7 @@ const BODY_FORMATS = ["markdown", "text"] as const;
 type BodyFormat = (typeof BODY_FORMATS)[number];
 
 export function noteReadTools(context: NoteToolContext): NoteTool[] {
-  const { repository, noteOf, describeNote, markdownOf } = context;
+  const { repository, noteOf, describeNote, describeNotebook, markdownOf } = context;
   const bodyOf = (note: LiveNote, format: BodyFormat, range: TextRange) => {
     const { part, ...rest } = textPartOf(format === "text" ? bodyPlainText(note.body) : markdownOf(note), range);
     const isWhole = rest.totalCharacters === undefined;
@@ -49,7 +49,7 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
     {
       name: "list_notebooks",
       title: "List notebooks",
-      description: "Returns the notebooks as a tree. noteCount is how many notes are directly in a notebook, totalNoteCount also counts the notebooks inside it. Templates and notes in the trash are not counted, as in search_notes.",
+      description: "Returns the notebooks as a tree, with the properties each one defines for its notes. noteCount is how many notes are directly in a notebook, totalNoteCount also counts the notebooks inside it. Templates and notes in the trash are not counted, as in search_notes.",
       category: "read",
       destructiveHint: false,
       inputSchema: objectSchema({}),
@@ -58,12 +58,14 @@ export function noteReadTools(context: NoteToolContext): NoteTool[] {
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
           const notes = repository.notes().filter((note) => note.content.trashedAt === null && !note.content.isTemplate);
-          type DescribedNotebook = { notebookId: string; name: string; noteCount: number; totalNoteCount: number; children: DescribedNotebook[] };
+          type DescribedNotebook = Omit<ReturnType<typeof describeNotebook>, "parentNotebookId"> & { noteCount: number; totalNoteCount: number; children: DescribedNotebook[] };
           const describe = (nodes: ReturnType<typeof buildNotebookTree>): DescribedNotebook[] => nodes.map((node) => {
             const children = describe(node.children);
             const noteCount = notes.filter((note) => note.content.notebookId === node.notebook.id).length;
             const totalNoteCount = children.reduce((total, child) => total + child.totalNoteCount, noteCount);
-            return { notebookId: node.notebook.id, name: node.notebook.content.name, noteCount, totalNoteCount, children };
+            // 親は木の形で分かる。
+            const { parentNotebookId: _, ...described } = describeNotebook(node.notebook);
+            return { ...described, noteCount, totalNoteCount, children };
           });
           return { notebooks: describe(buildNotebookTree(repository.notebooks())) };
         },

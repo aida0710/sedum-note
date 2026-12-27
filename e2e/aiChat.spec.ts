@@ -634,7 +634,7 @@ test("承認を待つ間にメモを書き換えると、その変更は行わ�
     fruitEdit("toolu_first"),
     "書き換えられたので、直しませんでした。",
     fruitEdit("toolu_auto"),
-    (body) => ({ text: "", toolCalls: [{ id: "toolu_trash", name: "move_note_to_trash", input: { noteId: attachedNote(body).noteId } }] }),
+    (body) => ({ text: "", toolCalls: [{ id: "toolu_trash", name: "move_notes_to_trash", input: { noteIds: [attachedNote(body).noteId] } }] }),
     "やめておきます。",
   ]);
   await openChatOnFruitNote(page);
@@ -766,6 +766,64 @@ test("AI が添付の PDF の文字を読み、開いているメモの表に行
   await cells.first().click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(cells).toHaveText(["品名", "数", "Apple", "3"]);
+});
+
+test("AI が正規表現で探したメモを、まとめて別のノートブックへ移し、まとめて元に戻せる", async ({ page }) => {
+  const resultIn = <Result>(body: ChatRequestBody) => JSON.parse(String(lastToolResults(body)[0]!.content)) as Result;
+  const callTool = (name: string, input: object): ToolAnswer => ({ text: "", toolCalls: [{ id: `toolu_${name}`, name, input }] });
+  let foundIds: string[] = [];
+  let bulkChangeId = "";
+  await mockClaudeApi(page, [
+    callTool("search_notes", { pattern: "^請求 \\d{4}$", sortOrder: "title" }),
+    (body) => {
+      foundIds = resultIn<{ notes: Array<{ noteId: string }> }>(body).notes.map(({ noteId }) => noteId);
+      return callTool("create_notebook", { name: "経理" });
+    },
+    (body) => {
+      const { notebookId } = resultIn<{ notebookId: string }>(body);
+      return callTool("update_notes", { updates: foundIds.map((noteId, index) => ({ noteId, title: `請求書${index + 1}`, notebookId })) });
+    },
+    (body) => {
+      ({ bulkChangeId } = resultIn<{ bulkChangeId: string }>(body));
+      return "移しました。";
+    },
+    () => callTool("undo_bulk_change", { bulkChangeId }),
+    "戻しました。",
+  ]);
+  await startLocalVault(page);
+  for (const title of ["請求 2026", "請求 2027", "請求先"]) {
+    await createNoteOnDesktop(page, title);
+  }
+  await enableAi(page);
+  await page.getByLabel("APIキー").fill("test-key");
+  await saveAiSettingsAndOpenChat(page, "請求先");
+  const input = chat(page).getByRole("textbox", { name: "AIへのメッセージ" });
+  const allow = approvalCard(page).getByRole("button", { name: "許可", exact: true });
+  await input.fill("請求のメモを経理にまとめて");
+  await page.keyboard.press("Enter");
+  await expect(approvalCard(page)).toContainText("ノートブック「経理」を作成");
+  await allow.click();
+
+  await expect(approvalCard(page)).toContainText("2件のメモのタイトル・ノートブックを変更");
+  await expect(approvalCard(page).getByRole("listitem")).toHaveText([
+    "請求 2026 — タイトル: 請求 2026 → 請求書1、ノートブック: 未指定 → 経理",
+    "請求 2027 — タイトル: 請求 2027 → 請求書2、ノートブック: 未指定 → 経理",
+  ]);
+  await allow.click();
+  await expect(chat(page).locator(".ai-message.assistant .ai-message-text").last()).toHaveText("移しました。");
+  const sidebar = page.locator(".sidebar");
+  await expect(sidebar).toContainText("請求書1");
+  await expect(sidebar).not.toContainText("請求 2026");
+
+  await input.fill("やっぱり戻して");
+  await page.keyboard.press("Enter");
+  await expect(approvalCard(page)).toContainText("2件のメモの一括変更を元に戻す");
+  await expect(approvalCard(page)).toContainText("対象のメモ: 請求書1、請求書2");
+  await allow.click();
+  await expect(chat(page).locator(".ai-message.assistant .ai-message-text").last()).toHaveText("戻しました。");
+  await expect(sidebar).not.toContainText("請求書1");
+  await sidebar.getByRole("button", { name: /^未指定/ }).click();
+  await expect(sidebar).toContainText("請求 2026");
 });
 
 test("承認を待っている間に止めると、何も変えずに止まり、次の発言では止めた呼び出しの結果を AI に返す。thinking ブロックは署名ごと送り返す", async ({ page }) => {

@@ -1,11 +1,13 @@
 // メモを探すツール。条件は全部に当てはまるメモだけを返す（core/notes/noteFilter.ts）。
 
 import { filterNotes, type NoteFilter } from "../../core/notes/noteFilter";
-import { NOTE_SORT_ORDERS, type NoteSortOrder, summarizeNote } from "../../core/notes/noteQueries";
+import { NOTE_SORT_ORDERS, type NoteSortOrder, type NoteSummary, summarizeNote } from "../../core/notes/noteQueries";
 import { foldedTagName, parseNoteSearchQuery } from "../../core/notes/noteSearchQuery";
-import { searchSnippetOf, type SnippetLength } from "../../core/notes/noteSearchSnippet";
-import { ALWAYS_CURRENT, type NoteTool, type ToolArguments } from "./noteTool";
+import { type SearchSnippet, searchSnippetOf, snippetAround, type SnippetLength } from "../../core/notes/noteSearchSnippet";
+import { ALWAYS_CURRENT, type NoteTool, NoteToolError, type ToolArguments } from "./noteTool";
 import type { NoteToolContext } from "./noteToolContext";
+import { type PatternMatch, patternProblem } from "./patternMatches";
+import { searchWithPattern } from "./searchWithPattern";
 import { boundedInteger, NULLABLE_ID_SCHEMA, objectSchema, optionalBoolean, optionalString, optionalTime } from "./toolArguments";
 
 const SEARCH_LIMIT = { minimum: 1, maximum: 200, fallback: 30 };
@@ -15,10 +17,33 @@ const EXCERPT_FROM_START_LENGTH = 200;
 
 const TIME_DESCRIPTION = "a date (2026-12-31, in the user's time zone) or an ISO 8601 time";
 
-function excerptOf(plainText: string, words: string[]): string {
-  const snippet = searchSnippetOf(plainText, words, EXCERPT_AROUND_MATCH);
+function excerptOf(plainText: string, snippet: SearchSnippet | null): string {
   return snippet ? `${snippet.before}${snippet.match}${snippet.after}` : plainText.slice(0, EXCERPT_FROM_START_LENGTH);
 }
+
+type FoundNote = { summary: NoteSummary; snippet: SearchSnippet | null };
+
+// 正規表現（pattern）を渡していれば、それにも当たるメモだけを残す。本文の抜き書きは、正規表現の当たりを先にする。
+async function foundNotesOf(summaries: NoteSummary[], { words, pattern, caseSensitive }: { words: string[]; pattern: string | undefined; caseSensitive: boolean }): Promise<FoundNote[]> {
+  if (pattern === undefined) {
+    return summaries.map((summary) => ({ summary, snippet: searchSnippetOf(summary.plainText, words, EXCERPT_AROUND_MATCH) }));
+  }
+  const matches = await searchWithPattern({ pattern, caseSensitive, texts: summaries.map(({ note, plainText }) => ({ noteId: note.id, title: note.content.title, plainText })) });
+  const matchesByNoteId = new Map<string, PatternMatch>(matches.map((match) => [match.noteId, match]));
+  return summaries.flatMap((summary) => {
+    const match = matchesByNoteId.get(summary.note.id);
+    return match ? [{ summary, snippet: match.inBody && snippetAround(summary.plainText, match.inBody, EXCERPT_AROUND_MATCH) }] : [];
+  });
+}
+
+const patternArgument = (toolArguments: ToolArguments): string | undefined => {
+  const pattern = optionalString(toolArguments, "pattern");
+  const problem = pattern === undefined ? null : patternProblem(pattern);
+  if (problem !== null) {
+    throw new NoteToolError(`pattern is not a regular expression: ${problem}`);
+  }
+  return pattern;
+};
 
 export function noteSearchTool({ repository, describeNote, notebookIdArgument, notebookName }: NoteToolContext): NoteTool {
   const filterOf = (toolArguments: ToolArguments): NoteFilter => {
@@ -47,6 +72,8 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
     destructiveHint: false,
     inputSchema: objectSchema({
       query: { type: "string", description: 'Words that must all appear in the title or body, separated by spaces. "quoted words" match as one phrase, #tag matches notes with that tag, and notebook:name matches notes in a notebook whose name contains name (or inside it). Upper and lower case are the same' },
+      pattern: { type: "string", description: "A JavaScript regular expression that the title or body must match; ^ and $ match at each line" },
+      caseSensitive: { type: "boolean", description: "With pattern, tell upper and lower case apart (default false)" },
       notebookId: { ...NULLABLE_ID_SCHEMA, description: "Only notes in this notebook, or null for notes outside every notebook" },
       includeInnerNotebooks: { type: "boolean", description: "With notebookId, also look in the notebooks inside it (default true)" },
       tag: { type: "string", description: "Only notes with this tag, with or without the #" },
@@ -65,6 +92,8 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
     }),
     prepare: async (toolArguments) => {
       const query = optionalString(toolArguments, "query") ?? "";
+      const pattern = patternArgument(toolArguments);
+      const caseSensitive = optionalBoolean(toolArguments, "caseSensitive") ?? false;
       const filter = filterOf(toolArguments);
       const sortOrder = (toolArguments.sortOrder as NoteSortOrder | undefined) ?? "updatedAt";
       const offset = boundedInteger(toolArguments, "offset", { minimum: 0, maximum: Number.MAX_SAFE_INTEGER, fallback: 0 });
@@ -72,18 +101,19 @@ export function noteSearchTool({ repository, describeNote, notebookIdArgument, n
       return {
         preview: {
           kind: "searchNotes",
-          query: query === "" ? null : query,
+          query: [query, pattern ?? ""].join(" ").trim() || null,
           notebookName: filter.notebookId === undefined ? null : notebookName(filter.notebookId),
           tag: optionalString(toolArguments, "tag") ?? null,
           inTrash: filter.inTrash,
         },
         isCurrent: ALWAYS_CURRENT,
         run: async () => {
-          const found = filterNotes(repository.notes().map(summarizeNote), repository.notebooks(), filter, sortOrder);
+          const filtered = filterNotes(repository.notes().map(summarizeNote), repository.notebooks(), filter, sortOrder);
+          const found = await foundNotesOf(filtered, { words: filter.query.words, pattern, caseSensitive });
           const nextOffset = offset + limit;
           return {
             totalCount: found.length,
-            notes: found.slice(offset, nextOffset).map(({ note, tags, plainText }) => ({ ...describeNote(note), tags, excerpt: excerptOf(plainText, filter.query.words) })),
+            notes: found.slice(offset, nextOffset).map(({ summary: { note, tags, plainText }, snippet }) => ({ ...describeNote(note), tags, excerpt: excerptOf(plainText, snippet) })),
             ...(nextOffset < found.length ? { nextOffset } : {}),
           };
         },

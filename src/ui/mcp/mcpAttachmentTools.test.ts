@@ -65,7 +65,7 @@ describe("MCP の添付の追加と変更", () => {
   it("中身の無い呼び出し、読めない base64、使えないファイル名、無い見出しは、何も足さずに断る", async () => {
     const { run } = await toolsOver();
     const { noteId } = await run("create_note", { title: "資料" });
-    await expect(run("add_attachment", { noteId, fileName: "a.txt" })).rejects.toThrow("pass either text or base64");
+    await expect(run("add_attachment", { noteId, fileName: "a.txt" })).rejects.toThrow("as either text or base64");
     await expect(run("add_attachment", { noteId, fileName: "a.bin", base64: "%%%" })).rejects.toThrow("base64 is not valid base64");
     await expect(run("add_attachment", { noteId, fileName: "a/b.txt", text: "x" })).rejects.toThrow("fileName must not be empty and must not contain /");
     await expect(run("add_attachment", { noteId, fileName: "a.txt", text: "x", heading: "無い" })).rejects.toThrow("there is no heading");

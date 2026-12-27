@@ -72,11 +72,11 @@ describe("MCP のメモのツール", () => {
     const { noteId } = await run("create_note", { title: "古い名前" });
     expect(await run("update_note", { noteId, title: "新しい名前", notebookId, pinned: true }))
       .toMatchObject({ title: "新しい名前", notebookId, pinned: true, bookmarked: false });
-    expect((await run("move_note_to_trash", { noteId })).inTrash).toBe(true);
+    expect((await run("move_notes_to_trash", { noteIds: [noteId] })).notes).toMatchObject([{ noteId, inTrash: true }]);
     expect((await run("search_notes", {})).totalCount).toBe(0);
     expect((await run("search_notes", { inTrash: true })).totalCount).toBe(1);
-    expect((await run("restore_note_from_trash", { noteId })).inTrash).toBe(false);
-    await run("rename_notebook", { notebookId, name: "しごと" });
+    expect((await run("restore_notes_from_trash", { noteIds: [noteId] })).notes).toMatchObject([{ noteId, inTrash: false }]);
+    await run("update_notebook", { notebookId, name: "しごと" });
     await run("delete_notebook", { notebookId });
     expect((await run("get_note", { noteId })).notebookId).toBeNull();
   });
@@ -93,7 +93,7 @@ describe("MCP のメモのツール", () => {
     const { repository, run } = await toolsOver(true);
     const { noteId } = await run("create_note", { title: "消すメモ" });
     await expect(run("delete_note_permanently", { noteId })).rejects.toThrow("move the note to the trash first");
-    await run("move_note_to_trash", { noteId });
+    await run("move_notes_to_trash", { noteIds: [noteId] });
     await run("delete_note_permanently", { noteId });
     expect(repository.note(noteId)).toBeUndefined();
   });
@@ -235,7 +235,7 @@ describe("MCP の本文の読み書きで、中身を取り違えない・失わ
     const { run } = await toolsOver();
     const { noteId } = await run("create_note", { title: "捨てたメモ" });
     expect((await run("update_note", { noteId, pinned: true })).warnings).toEqual([]);
-    await run("move_note_to_trash", { noteId });
+    await run("move_notes_to_trash", { noteIds: [noteId] });
     expect((await run("append_to_note", { noteId, markdown: "追記" })).warnings).toEqual([expect.stringContaining("this note is in the trash")]);
   });
 });
@@ -275,7 +275,7 @@ describe("MCP の検索", () => {
     expect(await titles({ tag: "todo", notebookId: child })).toEqual(["議事録"]);
     expect(await titles({ tag: "home", notebookId: child })).toEqual([]);
     const { noteId } = await run("create_note", { title: "捨てた見積もり", markdown: "#todo", notebookId: parent });
-    await run("move_note_to_trash", { noteId });
+    await run("move_notes_to_trash", { noteIds: [noteId] });
     expect(await titles({ inTrash: true, tag: "todo", notebookId: parent })).toEqual(["捨てた見積もり"]);
     expect(await titles({ inTrash: true, tag: "home" })).toEqual([]);
   });

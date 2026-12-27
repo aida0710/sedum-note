@@ -94,8 +94,8 @@ try {
   await callTool("append_to_note", { noteId: created.noteId, markdown: "- 追記した行" });
   const read = await callTool("get_note", { noteId: created.noteId });
   expect(read.markdown.includes("書き換えた本文") && read.markdown.includes("- 追記した行"), "the body can be replaced, appended to and read back");
-  expect((await callTool("move_note_to_trash", { noteId: created.noteId })).inTrash === true, "a note can be moved to the trash");
-  expect((await callTool("restore_note_from_trash", { noteId: created.noteId })).inTrash === false, "and restored");
+  expect((await callTool("move_notes_to_trash", { noteIds: [created.noteId] })).notes[0].inTrash === true, "a note can be moved to the trash");
+  expect((await callTool("restore_notes_from_trash", { noteIds: [created.noteId] })).notes[0].inTrash === false, "and restored");
 
   // 有効のまま設定を変えても、窓口が開き直る。
   await app.click(await app.waitForXPath("//label[contains(., '完全な削除も許可する')]/input", 10_000));
